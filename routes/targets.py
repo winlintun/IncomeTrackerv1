@@ -53,7 +53,11 @@ def manage_targets():
             target.amount = amount
             if work_days_provided:
                 target.work_days_per_week = work_days
-            db.session.commit()
+            try:
+                db.session.commit()
+            except IntegrityError:
+                db.session.rollback()
+                return jsonify({'error': 'Could not save target'}), 400
         return jsonify({
             'id': target.id,
             'month': target.month,

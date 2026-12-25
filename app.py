@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 from flask import Flask, jsonify, redirect, request, url_for
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import StaticPool
+from werkzeug.middleware.proxy_fix import ProxyFix
 from db_init import (
     _backfill_normalized_usernames,
     _drop_duplicate_normalized_users,
@@ -20,6 +21,18 @@ load_dotenv()
 
 app = Flask(__name__)
 is_development = os.getenv('FLASK_ENV') == 'development' or os.getenv('APP_ENV') == 'development'
+try:
+    trust_proxy_count = int(os.getenv('TRUST_PROXY_COUNT', '0' if is_development else '1'))
+except ValueError:
+    trust_proxy_count = 0 if is_development else 1
+if trust_proxy_count > 0:
+    app.wsgi_app = ProxyFix(
+        app.wsgi_app,
+        x_for=trust_proxy_count,
+        x_proto=trust_proxy_count,
+        x_host=trust_proxy_count,
+        x_prefix=trust_proxy_count,
+    )
 app.config['SECRET_KEY'] = os.getenv('SECRET_KEY')
 if not app.config['SECRET_KEY']:
     if not is_development:
@@ -73,10 +86,24 @@ login_manager.init_app(app)
 
 @login_manager.user_loader
 def load_user(user_id):
+    if not user_id:
+        return None
     try:
-        return db.session.get(User, int(user_id))
+        if ':' in str(user_id):
+            raw_id, raw_version = str(user_id).split(':', 1)
+            uid = int(raw_id)
+            version = int(raw_version)
+        else:
+            uid = int(user_id)
+            version = 1
     except (TypeError, ValueError):
         return None
+    user = db.session.get(User, uid)
+    if user is None:
+        return None
+    if (user.session_version or 1) != version:
+        return None
+    return user
 
 
 @login_manager.unauthorized_handler
@@ -102,6 +129,8 @@ def set_security_headers(response):
     response.headers.setdefault('X-Frame-Options', 'DENY')
     response.headers.setdefault('Referrer-Policy', 'same-origin')
     response.headers.setdefault('X-XSS-Protection', '0')
+    if not is_development:
+        response.headers.setdefault('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
     if request.path.startswith('/api/'):
         response.headers.setdefault('Cache-Control', 'no-store')
     else:

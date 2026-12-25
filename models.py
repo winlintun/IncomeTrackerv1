@@ -31,6 +31,7 @@ class User(UserMixin, db.Model):
     username_normalized = db.Column(db.String(80), unique=True, nullable=False, index=True)
     password_hash = db.Column(db.String(120), nullable=False)
     role = db.Column(db.String(20), default='user')
+    session_version = db.Column(db.Integer, default=1, server_default='1', nullable=False)
     jobs = db.relationship('Job', backref='owner', lazy=True, cascade="all, delete-orphan")
     income_records = db.relationship('IncomeRecord', backref='user', lazy=True, cascade="all, delete-orphan")
     targets = db.relationship('Target', backref='user', lazy=True, cascade="all, delete-orphan")
@@ -45,24 +46,31 @@ class User(UserMixin, db.Model):
         self.username_normalized = normalize_username(value)
         return value
 
+    def get_id(self):
+        return f'{self.id}:{self.session_version or 1}'
+
 class Job(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False)
     hourly_rate = db.Column(db.Numeric(12, 2, asdecimal=False), nullable=False)
     hours_per_day = db.Column(db.Float, nullable=False)
     color = db.Column(db.String(20), default='#18181b') # Default zinc-900
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
     created_at = db.Column(db.DateTime, default=utcnow)
     income_records = db.relationship('IncomeRecord', backref='job', lazy=True, cascade="all, delete-orphan")
 
 class IncomeRecord(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    job_id = db.Column(db.Integer, db.ForeignKey('job.id'), nullable=False)
+    job_id = db.Column(db.Integer, db.ForeignKey('job.id'), nullable=False, index=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     date = db.Column(db.String(10), nullable=False)  # YYYY-MM-DD
     amount = db.Column(db.Numeric(12, 2, asdecimal=False), nullable=False)
     job_name = db.Column(db.String(100))
     created_at = db.Column(db.DateTime, default=utcnow)
+
+    __table_args__ = (
+        db.Index('ix_income_record_user_date', 'user_id', 'date'),
+    )
 
 class Target(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -86,6 +94,10 @@ class Note(db.Model):
     created_at = db.Column(db.DateTime, default=utcnow)
     updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
 
+    __table_args__ = (
+        db.Index('ix_note_user_updated', 'user_id', 'updated_at'),
+    )
+
 class Expense(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
@@ -95,6 +107,10 @@ class Expense(db.Model):
     tags = db.Column(db.String(500), default='')           # comma-separated tags
     expense_type = db.Column(db.String(50), default='daily')  # daily / bills / work / one-time
     created_at = db.Column(db.DateTime, default=utcnow)
+
+    __table_args__ = (
+        db.Index('ix_expense_user_date', 'user_id', 'date'),
+    )
 
 
 class ExpenseBudget(db.Model):
@@ -113,7 +129,7 @@ class ExpenseBudget(db.Model):
 
 class PasswordResetToken(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
     token = db.Column(db.String(64), unique=True, nullable=False, index=True)
     expires_at = db.Column(db.DateTime, nullable=False)
     used = db.Column(db.Boolean, default=False)

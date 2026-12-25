@@ -2598,3 +2598,203 @@ class TestDashboardV2:
             asset = client.get(path)
             assert asset.status_code == 200
             assert len(asset.data) > 0
+
+
+class TestAuditFixes:
+    def test_csrf_token_rotates_on_login(self, app, client):
+        with app.app_context():
+            hashed = bcrypt.generate_password_hash('secret123').decode('utf-8')
+            db.session.add(User(username='rotator', password_hash=hashed, role='user'))
+            db.session.commit()
+
+        token_before = client.get('/api/auth/csrf-token').get_json()['csrf_token']
+        res = client.post('/api/auth/login', json={'username': 'rotator', 'password': 'secret123'})
+        assert res.status_code == 200
+        token_after = client.get('/api/auth/csrf-token').get_json()['csrf_token']
+        assert token_after != token_before
+
+    def test_password_change_revokes_other_sessions(self, app):
+        from flask import g
+        with app.app_context():
+            hashed = bcrypt.generate_password_hash('oldpass123').decode('utf-8')
+            db.session.add(User(username='sessionuser', password_hash=hashed, role='user'))
+            db.session.commit()
+
+        client_a = app.test_client()
+        client_b = app.test_client()
+        creds = {'username': 'sessionuser', 'password': 'oldpass123'}
+        assert client_a.post('/api/auth/login', json=creds).status_code == 200
+        g.pop('_login_user', None)
+        assert client_b.post('/api/auth/login', json=creds).status_code == 200
+        g.pop('_login_user', None)
+
+        res = client_a.post('/api/auth/change-password', json={
+            'current_password': 'oldpass123',
+            'new_password': 'newpass456',
+        })
+        assert res.status_code == 200
+        g.pop('_login_user', None)
+        assert client_a.get('/api/jobs').status_code == 200
+        g.pop('_login_user', None)
+        assert client_b.get('/api/jobs').status_code == 401
+
+    def test_password_reset_revokes_existing_session(self, app):
+        from flask import g
+        with app.app_context():
+            hashed = bcrypt.generate_password_hash('oldpass123').decode('utf-8')
+            db.session.add(User(username='resetuser', password_hash=hashed, role='user'))
+            db.session.commit()
+
+        user_client = app.test_client()
+        creds = {'username': 'resetuser', 'password': 'oldpass123'}
+        assert user_client.post('/api/auth/login', json=creds).status_code == 200
+        g.pop('_login_user', None)
+        assert user_client.get('/api/jobs').status_code == 200
+        g.pop('_login_user', None)
+
+        token = issue_reset_token(app, 'resetuser')
+        g.pop('_login_user', None)
+        reset_res = app.test_client().post('/api/auth/reset-password', json={
+            'username': 'resetuser',
+            'token': token,
+            'new_password': 'newpass789',
+        })
+        assert reset_res.status_code == 200
+        g.pop('_login_user', None)
+        assert user_client.get('/api/jobs').status_code == 401
+
+    def test_legacy_session_cookie_revoked_on_version_bump(self, app):
+        from app import load_user
+        with app.app_context():
+            hashed = bcrypt.generate_password_hash('legacypass').decode('utf-8')
+            user = User(username='legacycookie', password_hash=hashed, role='user')
+            db.session.add(user)
+            db.session.commit()
+            uid = str(user.id)
+            assert load_user(uid) is not None
+            user.session_version = 2
+            db.session.commit()
+            assert load_user(uid) is None
+            assert load_user(f'{uid}:2') is not None
+
+    def test_unauthenticated_forgot_password_preserves_active_token(self, app, client):
+        from flask import g
+        client.post('/api/auth/register', json={'username': 'victim', 'password': 'pass123'})
+        token = issue_reset_token(app, 'victim')
+        g.pop('_login_user', None)
+
+        spam = client.post('/api/auth/forgot-password', json={'username': 'victim'})
+        assert spam.status_code == 200
+
+        reset_res = client.post('/api/auth/reset-password', json={
+            'username': 'victim',
+            'token': token,
+            'new_password': 'recovered123',
+        })
+        assert reset_res.status_code == 200
+
+    def test_income_rejects_boolean_job_id(self, auth_client, sample_job):
+        res = auth_client.post('/api/income', json={
+            'job_id': True, 'date': '2026-04-10', 'amount': 100
+        })
+        assert res.status_code == 400
+        assert res.get_json()['error'] == 'Invalid job_id'
+
+        created = auth_client.post('/api/income', json={
+            'job_id': sample_job['id'], 'date': '2026-04-10', 'amount': 100
+        }).get_json()
+        upd = auth_client.put(f"/api/income/{created['id']}", json={
+            'job_id': True, 'date': '2026-04-10', 'amount': 120
+        })
+        assert upd.status_code == 400
+        assert upd.get_json()['error'] == 'Invalid job_id'
+
+    def test_job_validates_hours_and_rejects_booleans(self, auth_client, sample_job):
+        assert auth_client.post('/api/jobs', json={
+            'name': 'Overtime', 'hourly_rate': 100, 'hours_per_day': 25
+        }).status_code == 400
+        assert auth_client.post('/api/jobs', json={
+            'name': 'BoolRate', 'hourly_rate': False, 'hours_per_day': 8
+        }).status_code == 400
+        assert auth_client.post('/api/jobs', json={
+            'name': 'BoolHours', 'hourly_rate': 100, 'hours_per_day': True
+        }).status_code == 400
+        assert auth_client.put(f"/api/jobs/{sample_job['id']}", json={
+            'hours_per_day': 24.5
+        }).status_code == 400
+        assert auth_client.put(f"/api/jobs/{sample_job['id']}", json={
+            'hourly_rate': False
+        }).status_code == 400
+
+    def test_note_content_limit_and_strict_pinned(self, auth_client):
+        too_big = auth_client.post('/api/notes', json={
+            'title': 'Huge', 'content': 'x' * 100001
+        })
+        assert too_big.status_code == 400
+        bad_pin = auth_client.post('/api/notes', json={
+            'title': 'BadPin', 'content': 'ok', 'pinned': 'false'
+        })
+        assert bad_pin.status_code == 400
+
+        created = auth_client.post('/api/notes', json={'title': 'Ok', 'content': 'ok'}).get_json()
+        assert auth_client.put(f"/api/notes/{created['id']}", json={'content': 'y' * 100001}).status_code == 400
+        assert auth_client.put(f"/api/notes/{created['id']}", json={'pinned': 'true'}).status_code == 400
+
+    def test_expense_put_returns_created_at(self, auth_client):
+        created = auth_client.post('/api/expenses', json={
+            'date': '2026-04-10', 'amount': 50, 'description': 'Coffee', 'expense_type': 'daily'
+        }).get_json()
+        updated = auth_client.put(f"/api/expenses/{created['id']}", json={'amount': 65})
+        assert updated.status_code == 200
+        body = updated.get_json()
+        assert body['amount'] == 65.0
+        assert body['created_at'] == created['created_at']
+
+    def test_admin_users_pagination(self, app, admin_client):
+        with app.app_context():
+            hashed = bcrypt.generate_password_hash('pass1234').decode('utf-8')
+            for i in range(3):
+                db.session.add(User(username=f'paged_{i}', password_hash=hashed, role='user'))
+            db.session.commit()
+
+        res = admin_client.get('/api/admin/users?limit=2&offset=1')
+        assert res.status_code == 200
+        assert res.headers.get('X-Total-Count') == '4'
+        assert len(res.get_json()) == 2
+        assert admin_client.get('/api/admin/users?limit=0').status_code == 400
+
+    def test_db_indexes_and_idempotent_migrations(self, app):
+        from sqlalchemy import inspect as sa_inspect
+        from db_init import _ensure_performance_indexes, _migrate_user_session_version
+
+        with app.app_context():
+            _migrate_user_session_version()
+            _ensure_performance_indexes()
+            inspector = sa_inspect(db.engine)
+            income_indexes = {idx['name'] for idx in inspector.get_indexes('income_record')}
+            expense_indexes = {idx['name'] for idx in inspector.get_indexes('expense')}
+            assert 'ix_income_record_user_date' in income_indexes
+            assert 'ix_expense_user_date' in expense_indexes
+
+    def test_dashboard_summary_single_month_kpis(self, auth_client, sample_job):
+        auth_client.post('/api/income', json={
+            'job_id': sample_job['id'], 'date': '2026-03-15', 'amount': 1000
+        })
+        auth_client.post('/api/income', json={
+            'job_id': sample_job['id'], 'date': '2026-04-15', 'amount': 1500
+        })
+        auth_client.post('/api/expenses', json={
+            'date': '2026-03-20', 'amount': 200, 'description': 'March bill', 'expense_type': 'bills'
+        })
+        auth_client.post('/api/expenses', json={
+            'date': '2026-04-20', 'amount': 300, 'description': 'April bill', 'expense_type': 'bills'
+        })
+        res = auth_client.get('/api/dashboard/summary?month=2026-04&today=2026-04-20&months=1')
+        assert res.status_code == 200
+        data = res.get_json()
+        assert len(data['cashflow']) == 1
+        assert data['kpis']['income']['total'] == 1500.0
+        assert data['kpis']['income']['previous'] == 1000.0
+        assert data['kpis']['expenses']['total'] == 300.0
+        assert data['kpis']['expenses']['previous'] == 200.0
+        assert data['kpis']['expenses']['count'] == 1

@@ -2,8 +2,8 @@ from datetime import timedelta
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from sqlalchemy.orm import joinedload
-from models import IncomeRecord, Job, Note, PasswordResetToken, User, db
-from validators import VALID_ROLES, _as_float, _require_body, admin_required, utcnow
+from models import IncomeRecord, Job, User, db
+from validators import VALID_ROLES, _as_float, _parse_pagination, _require_body, admin_required, utcnow
 
 admin_bp = Blueprint('admin', __name__)
 
@@ -11,12 +11,26 @@ admin_bp = Blueprint('admin', __name__)
 @admin_bp.route('/api/admin/users')
 @admin_required
 def admin_users():
-    users = User.query.all()
-    return jsonify([{
+    limit, offset, page_error = _parse_pagination()
+    if page_error:
+        return page_error
+    query = User.query.order_by(User.id.asc())
+    total = None
+    if limit is not None or offset is not None:
+        total = query.count()
+    if offset is not None:
+        query = query.offset(offset)
+    if limit is not None:
+        query = query.limit(limit)
+    users = query.all()
+    resp = jsonify([{
         'id': u.id,
         'username': u.username,
         'role': u.role
     } for u in users])
+    if total is not None:
+        resp.headers['X-Total-Count'] = str(total)
+    return resp
 
 
 @admin_bp.route('/api/admin/users/<int:user_id>', methods=['PUT', 'DELETE'])
@@ -52,8 +66,6 @@ def admin_manage_user(user_id):
     if user.id == current_user.id:
         return jsonify({'error': 'Cannot delete your own account'}), 400
 
-    PasswordResetToken.query.filter_by(user_id=user_id).delete()
-    Note.query.filter_by(user_id=user_id).delete()
     db.session.delete(user)
     db.session.commit()
     return jsonify({'message': 'User deleted'})

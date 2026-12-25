@@ -3,10 +3,12 @@ from flask_login import current_user, login_required
 from models import IncomeRecord, Job, db
 from validators import (
     _as_float,
+    _month_date_range,
     _parse_pagination,
     _require_body,
     _resolve_amount,
     _valid_date,
+    _valid_int_id,
     _valid_month,
 )
 
@@ -21,9 +23,8 @@ def manage_income():
         if error:
             return error
 
-        try:
-            job_id = int(data.get('job_id'))
-        except (TypeError, ValueError):
+        job_id = _valid_int_id(data.get('job_id'))
+        if job_id is None:
             return jsonify({'error': 'Invalid job_id'}), 400
 
         job = Job.query.filter_by(id=job_id, user_id=current_user.id).first()
@@ -61,7 +62,8 @@ def manage_income():
         month = _valid_month(month_arg)
         if not month:
             return jsonify({'error': 'month must be YYYY-MM'}), 400
-        query = query.filter(IncomeRecord.date.startswith(month))
+        start_date, end_date = _month_date_range(month)
+        query = query.filter(IncomeRecord.date >= start_date, IncomeRecord.date < end_date)
 
     limit, offset, page_error = _parse_pagination()
     if page_error:
@@ -115,9 +117,8 @@ def manage_income_item(record_id):
     if error:
         return error
 
-    try:
-        new_job_id = int(data.get('job_id'))
-    except (TypeError, ValueError):
+    new_job_id = _valid_int_id(data.get('job_id'))
+    if new_job_id is None:
         return jsonify({'error': 'Invalid job_id'}), 400
 
     job = Job.query.filter_by(id=new_job_id, user_id=current_user.id).first()

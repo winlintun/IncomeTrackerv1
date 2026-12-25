@@ -55,11 +55,17 @@ def register():
     db.session.add(new_user)
     try:
         db.session.commit()
-    except Exception:
+    except IntegrityError:
         db.session.rollback()
         if _find_user_by_username(username):
             return jsonify({'error': 'Username already exists'}), 400
-        raise
+        retry_user = User(username=username, password_hash=hashed_pw, role='user')
+        db.session.add(retry_user)
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            return jsonify({'error': 'Username already exists'}), 400
     return jsonify({'message': 'User created successfully'}), 201
 
 
@@ -81,6 +87,8 @@ def login():
         valid = False
     if valid and user:
         login_user(user)
+        clear_csrf_token()
+        get_csrf_token()
         return jsonify({
             'id': user.id,
             'username': user.username,
@@ -106,22 +114,35 @@ def forgot_password():
         'Ask an administrator to retrieve it from the Admin Panel.'
     )
 
+    is_admin = current_user.is_authenticated and current_user.role == 'admin'
     if user:
         now = utcnow()
         PasswordResetToken.query.filter(PasswordResetToken.expires_at < now).delete(synchronize_session=False)
-        token = secrets.token_hex(16)
-        token_hash = _hash_reset_token(token)
-        expires_at = now + timedelta(minutes=30)
-        PasswordResetToken.query.filter_by(user_id=user.id, used=False).update({'used': True})
-        db.session.add(PasswordResetToken(user_id=user.id, token=token_hash, expires_at=expires_at))
+        existing_active = (
+            PasswordResetToken.query
+            .filter(
+                PasswordResetToken.user_id == user.id,
+                PasswordResetToken.used.is_(False),
+                PasswordResetToken.expires_at >= now,
+            )
+            .first()
+        )
+        token = None
+        if is_admin or existing_active is None:
+            token = secrets.token_hex(16)
+            token_hash = _hash_reset_token(token)
+            expires_at = now + timedelta(minutes=30)
+            PasswordResetToken.query.filter_by(user_id=user.id, used=False).update({'used': True})
+            db.session.add(PasswordResetToken(user_id=user.id, token=token_hash, expires_at=expires_at))
         db.session.commit()
 
         current_app.logger.info('Password reset requested for user id %s', user.id)
 
         response = {'message': generic_message}
-        if current_user.is_authenticated and current_user.role == 'admin':
+        if is_admin and token:
             response['reset_token'] = token
         return jsonify(response), 200
+    _hash_reset_token(secrets.token_hex(16))
     return jsonify({'message': generic_message}), 200
 
 
@@ -153,6 +174,7 @@ def reset_password():
         return jsonify({'error': 'Invalid or expired reset code'}), 400
 
     user.password_hash = bcrypt.generate_password_hash(new_password).decode('utf-8')
+    user.session_version = (user.session_version or 1) + 1
     PasswordResetToken.query.filter_by(user_id=user.id, used=False).update({'used': True})
     PasswordResetToken.query.filter(PasswordResetToken.expires_at < utcnow()).delete(synchronize_session=False)
     db.session.commit()
@@ -182,8 +204,10 @@ def change_password():
         return jsonify({'error': 'Current password is incorrect'}), 400
 
     current_user.password_hash = bcrypt.generate_password_hash(new_password).decode('utf-8')
+    current_user.session_version = (current_user.session_version or 1) + 1
     PasswordResetToken.query.filter_by(user_id=current_user.id, used=False).update({'used': True})
     db.session.commit()
+    login_user(current_user._get_current_object())
     return jsonify({'message': 'Password updated successfully'})
 
 

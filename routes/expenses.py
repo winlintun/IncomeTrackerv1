@@ -9,6 +9,7 @@ from validators import (
     _as_float,
     _clean_str,
     _clean_tags,
+    _month_date_range,
     _parse_pagination,
     _require_body,
     _valid_amount,
@@ -71,7 +72,8 @@ def manage_expenses():
         month = _valid_month(month_arg)
         if not month:
             return jsonify({'error': 'month must be YYYY-MM'}), 400
-        query = query.filter(Expense.date.startswith(month))
+        start_date, end_date = _month_date_range(month)
+        query = query.filter(Expense.date >= start_date, Expense.date < end_date)
 
     limit, offset, page_error = _parse_pagination()
     if page_error:
@@ -140,7 +142,8 @@ def manage_expense_item(expense_id):
             'amount': _as_float(expense.amount),
             'description': expense.description,
             'tags': expense.tags.split(',') if expense.tags else [],
-            'expense_type': expense.expense_type
+            'expense_type': expense.expense_type,
+            'created_at': expense.created_at.isoformat() if expense.created_at else None
         })
 
     db.session.delete(expense)
@@ -238,25 +241,29 @@ def delete_expense_budget(budget_id):
 
 
 def build_expense_stats(user_id, month):
-    expenses = Expense.query.filter(
-        Expense.user_id == user_id,
-        Expense.date.startswith(month)
-    ).all()
+    start_date, end_date = _month_date_range(month)
+    rows = (
+        db.session.query(Expense.amount, Expense.expense_type, Expense.tags)
+        .filter(
+            Expense.user_id == user_id,
+            Expense.date >= start_date,
+            Expense.date < end_date,
+        )
+        .all()
+    )
 
-    monthly_total = round(sum(_as_float(e.amount) for e in expenses), 2)
-
+    monthly_total = 0.0
     by_type = {}
-    for e in expenses:
-        amt = _as_float(e.amount)
-        by_type[e.expense_type] = round(by_type.get(e.expense_type, 0.0) + amt, 2)
-
     all_tags = {}
-    for e in expenses:
-        amt = _as_float(e.amount)
-        for tag in (e.tags.split(',') if e.tags else []):
-            tag = tag.strip()
-            if tag:
-                all_tags[tag] = round(all_tags.get(tag, 0.0) + amt, 2)
+    for raw_amount, expense_type, raw_tags in rows:
+        amt = _as_float(raw_amount)
+        monthly_total = round(monthly_total + amt, 2)
+        by_type[expense_type] = round(by_type.get(expense_type, 0.0) + amt, 2)
+        if raw_tags:
+            for tag in raw_tags.split(','):
+                tag = tag.strip()
+                if tag:
+                    all_tags[tag] = round(all_tags.get(tag, 0.0) + amt, 2)
 
     budgets = {}
     budget_rows = ExpenseBudget.query.filter_by(user_id=user_id, month=month).all()
@@ -290,6 +297,7 @@ def build_expense_stats(user_id, month):
     return {
         'month': month,
         'monthly_total': monthly_total,
+        'count': len(rows),
         'by_type': by_type,
         'by_tag': all_tags,
         'budgets': budgets

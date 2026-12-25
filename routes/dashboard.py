@@ -7,7 +7,7 @@ from sqlalchemy import func
 
 from models import Expense, IncomeRecord, Job, Note, Target, db
 from routes.expenses import build_expense_stats
-from validators import _as_float, _valid_date, _valid_month, utcnow
+from validators import _as_float, _month_date_range, _valid_date, _valid_month, utcnow
 
 dashboard_bp = Blueprint('dashboard', __name__)
 
@@ -25,34 +25,6 @@ def _percent_change(current, previous):
     if previous == 0:
         return 0.0 if current == 0 else None
     return round((current - previous) / previous * 100, 1)
-
-
-def _income_totals(user_id, month):
-    total, count = (
-        db.session.query(
-            func.coalesce(func.sum(IncomeRecord.amount), 0),
-            func.count(IncomeRecord.id)
-        )
-        .filter(IncomeRecord.user_id == user_id, IncomeRecord.date.startswith(month))
-        .one()
-    )
-    return round(_as_float(total), 2), int(count)
-
-
-def _expense_total(user_id, month):
-    total = (
-        db.session.query(func.coalesce(func.sum(Expense.amount), 0))
-        .filter(Expense.user_id == user_id, Expense.date.startswith(month))
-        .scalar()
-    )
-    return round(_as_float(total), 2)
-
-
-def _expense_count(user_id, month):
-    return Expense.query.filter(
-        Expense.user_id == user_id,
-        Expense.date.startswith(month)
-    ).count()
 
 
 def _count_workdays(start_date, end_date, work_days_per_week):
@@ -204,10 +176,15 @@ def _build_cashflow(user_id, month, periods=6):
     return cashflow
 
 
-def _build_jobs(user_id, month, income_total, jobs):
+def _build_jobs(user_id, month, jobs):
+    start_date, end_date = _month_date_range(month)
     income_rows = (
         db.session.query(IncomeRecord.job_id, func.sum(IncomeRecord.amount), func.count(IncomeRecord.id))
-        .filter(IncomeRecord.user_id == user_id, IncomeRecord.date.startswith(month))
+        .filter(
+            IncomeRecord.user_id == user_id,
+            IncomeRecord.date >= start_date,
+            IncomeRecord.date < end_date,
+        )
         .group_by(IncomeRecord.job_id)
         .all()
     )
@@ -215,6 +192,8 @@ def _build_jobs(user_id, month, income_total, jobs):
         job_id: (round(_as_float(total), 2), int(count))
         for job_id, total, count in income_rows
     }
+    income_total = round(sum(total for total, _ in totals.values()), 2)
+    income_count = sum(count for _, count in totals.values())
     payload = []
     for job in jobs:
         job_income, entries = totals.get(job.id, (0.0, 0))
@@ -232,7 +211,7 @@ def _build_jobs(user_id, month, income_total, jobs):
             'share_percent': round(job_income / income_total * 100, 1) if income_total > 0 else 0.0,
         })
     payload.sort(key=lambda item: (-item['month_income'], item['name'].lower()))
-    return payload
+    return payload, income_total, income_count
 
 
 def _build_recent_transactions(user_id, job_colors):
@@ -325,12 +304,20 @@ def dashboard_summary():
     user_id = current_user.id
     previous_month = _shift_month(month, -1)
 
-    income_total, income_count = _income_totals(user_id, month)
-    previous_income, _ = _income_totals(user_id, previous_month)
+    jobs = Job.query.filter_by(user_id=user_id).order_by(Job.id.asc()).all()
+    job_colors = {job.id: (job.color or '#176b52') for job in jobs}
+    jobs_payload, income_total, income_count = _build_jobs(user_id, month, jobs)
+
+    full_cashflow = _build_cashflow(user_id, month, max(periods, 2))
+    cashflow_by_month = {entry['month']: entry for entry in full_cashflow}
+    prev_entry = cashflow_by_month.get(previous_month, {'income': 0.0, 'expenses': 0.0})
+    previous_income = prev_entry['income']
+    previous_expense = prev_entry['expenses']
+    cashflow = full_cashflow[-periods:]
+
     expense_stats = build_expense_stats(user_id, month)
     expense_total = expense_stats['monthly_total']
-    expense_count = _expense_count(user_id, month)
-    previous_expense = _expense_total(user_id, previous_month)
+    expense_count = expense_stats['count']
     net_total = round(income_total - expense_total, 2)
     previous_net = round(previous_income - previous_expense, 2)
 
@@ -370,8 +357,6 @@ def dashboard_summary():
         },
     }
 
-    jobs = Job.query.filter_by(user_id=user_id).order_by(Job.id.asc()).all()
-    job_colors = {job.id: (job.color or '#176b52') for job in jobs}
     target = Target.query.filter_by(user_id=user_id, month=month).first()
     pinned_notes = (
         Note.query.filter_by(user_id=user_id, pinned=True)
@@ -387,14 +372,14 @@ def dashboard_summary():
         'trend_months': periods,
         'kpis': kpis,
         'target': _build_target(target, income_total, month, today),
-        'cashflow': _build_cashflow(user_id, month, periods),
+        'cashflow': cashflow,
         'expenses': {
             'total': expense_total,
             'by_type': expense_stats['by_type'],
             'by_tag': expense_stats['by_tag'],
             'budgets': expense_stats['budgets'],
         },
-        'jobs': _build_jobs(user_id, month, income_total, jobs),
+        'jobs': jobs_payload,
         'recent_transactions': _build_recent_transactions(user_id, job_colors),
         'notes': {
             'total': Note.query.filter_by(user_id=user_id).count(),

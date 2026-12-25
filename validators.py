@@ -1,12 +1,12 @@
 import hashlib
 import math
 import re
-from datetime import datetime, timezone
+from datetime import datetime
 from functools import wraps
 from flask import jsonify, request
 from flask_login import current_user, login_required
 from sqlalchemy.engine import make_url
-from models import User, normalize_username, MAX_USERNAME_LEN
+from models import User, normalize_username, MAX_USERNAME_LEN, utcnow
 
 DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 MONTH_RE = re.compile(r'^\d{4}-\d{2}$')
@@ -16,10 +16,12 @@ VALID_EXPENSE_TYPES = {'daily', 'bills', 'work', 'one-time'}
 
 MAX_JOB_NAME_LEN = 100
 MAX_NOTE_TITLE_LEN = 200
+MAX_NOTE_CONTENT_LEN = 100000
 MAX_DESCRIPTION_LEN = 200
 MAX_TAGS_LEN = 500
 MAX_TAG_LEN = 50
 MAX_COLOR_LEN = 20
+MAX_HOURS_PER_DAY = 24.0
 MAX_MONETARY_AMOUNT = 9999999999.99
 MAX_PAGINATION_OFFSET = 2**31 - 1
 
@@ -90,6 +92,32 @@ def _valid_amount(value):
     if not math.isfinite(amount) or amount < 0 or amount > MAX_MONETARY_AMOUNT:
         return None
     return round(amount, 2)
+
+
+def _valid_hours_per_day(value):
+    hours = _valid_amount(value)
+    if hours is None or hours > MAX_HOURS_PER_DAY:
+        return None
+    return hours
+
+
+def _valid_int_id(value):
+    if isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _month_date_range(month_str):
+    year, month = map(int, month_str.split('-'))
+    start_date = f'{year:04d}-{month:02d}-01'
+    if month == 12:
+        end_date = f'{year + 1:04d}-01-01'
+    else:
+        end_date = f'{year:04d}-{month + 1:02d}-01'
+    return start_date, end_date
 
 
 def _resolve_amount(raw, job, present):
@@ -179,10 +207,6 @@ def _clean_color(value):
     if not COLOR_RE.match(value):
         return '#18181b'
     return value[:MAX_COLOR_LEN]
-
-
-def utcnow():
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _hash_reset_token(token):

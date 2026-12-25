@@ -1,7 +1,15 @@
 from flask import Blueprint, jsonify, request
 from flask_login import current_user, login_required
 from models import IncomeRecord, Job, db
-from validators import MAX_JOB_NAME_LEN, _as_float, _clean_color, _clean_str, _require_body, _valid_amount
+from validators import (
+    MAX_JOB_NAME_LEN,
+    _as_float,
+    _clean_color,
+    _clean_str,
+    _require_body,
+    _valid_amount,
+    _valid_hours_per_day,
+)
 
 jobs_bp = Blueprint('jobs', __name__)
 
@@ -20,10 +28,16 @@ def manage_jobs():
         if not name:
             return jsonify({'error': 'Job name is required'}), 400
 
-        hourly_rate = _valid_amount(data.get('hourly_rate', 0) or 0)
-        hours_per_day = _valid_amount(data.get('hours_per_day', 0) or 0)
+        raw_rate = data.get('hourly_rate', 0)
+        raw_hours = data.get('hours_per_day', 0)
+        if raw_rate is None or raw_rate == '':
+            raw_rate = 0
+        if raw_hours is None or raw_hours == '':
+            raw_hours = 0
+        hourly_rate = _valid_amount(raw_rate)
+        hours_per_day = _valid_hours_per_day(raw_hours)
         if hourly_rate is None or hours_per_day is None:
-            return jsonify({'error': 'Invalid numeric values for rate or hours'}), 400
+            return jsonify({'error': 'Invalid numeric values for rate or hours (hours must be 0 to 24)'}), 400
 
         new_job = Job(
             name=name,
@@ -73,14 +87,20 @@ def manage_job_item(job_id):
                 {'job_name': name}, synchronize_session=False
             )
         if 'hourly_rate' in data:
-            hourly_rate = _valid_amount(data['hourly_rate'] or 0)
+            raw_rate = data['hourly_rate']
+            if raw_rate is None or raw_rate == '':
+                raw_rate = 0
+            hourly_rate = _valid_amount(raw_rate)
             if hourly_rate is None:
                 return jsonify({'error': 'Invalid numeric values for rate or hours'}), 400
             job.hourly_rate = hourly_rate
         if 'hours_per_day' in data:
-            hours_per_day = _valid_amount(data['hours_per_day'] or 0)
+            raw_hours = data['hours_per_day']
+            if raw_hours is None or raw_hours == '':
+                raw_hours = 0
+            hours_per_day = _valid_hours_per_day(raw_hours)
             if hours_per_day is None:
-                return jsonify({'error': 'Invalid numeric values for rate or hours'}), 400
+                return jsonify({'error': 'Invalid numeric values for rate or hours (hours must be 0 to 24)'}), 400
             job.hours_per_day = hours_per_day
         if 'color' in data:
             job.color = _clean_color(data['color'])

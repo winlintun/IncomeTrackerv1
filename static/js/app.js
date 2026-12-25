@@ -298,6 +298,7 @@
                 }
                 if (res.ok) {
                     state.user = await res.json();
+                    if (window.refreshCsrfToken) await window.refreshCsrfToken();
                     state.currentView = resolveView(state.currentView);
                     window.history.replaceState({ view: state.currentView }, '', viewToUrl(state.currentView));
                     await fetchData();
@@ -1813,11 +1814,16 @@
                 e.preventDefault();
                 const formData = new FormData(e.target);
                 const data = Object.fromEntries(formData.entries());
-                await fetch('/api/targets', {
+                const res = await fetch('/api/targets', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(data)
                 });
+                if (!res.ok) {
+                    const err = await res.json().catch(() => ({}));
+                    showToast(err.error || 'Failed to save target', 'error');
+                    return;
+                }
                 await fetchData();
                 render();
             };
@@ -2209,7 +2215,12 @@
 
         window.deleteUser = async (id) => {
             if (confirm('Delete this user? This action cannot be undone.')) {
-                await fetch(`/api/admin/users/${id}`, { method: 'DELETE' });
+                const res = await fetch(`/api/admin/users/${id}`, { method: 'DELETE' });
+                if (!res.ok) {
+                    const err = await res.json().catch(() => ({}));
+                    showToast(err.error || 'Failed to delete user', 'error');
+                    return;
+                }
                 render();
             }
         };
@@ -2722,7 +2733,12 @@
 
         window.deleteExpense = async (id) => {
             if (confirm('Delete this expense?')) {
-                await fetch(`/api/expenses/${id}`, { method: 'DELETE' });
+                const res = await fetch(`/api/expenses/${id}`, { method: 'DELETE' });
+                if (!res.ok) {
+                    const err = await res.json().catch(() => ({}));
+                    showToast(err.error || 'Failed to delete expense', 'error');
+                    return;
+                }
                 await fetchData();
                 render();
             }

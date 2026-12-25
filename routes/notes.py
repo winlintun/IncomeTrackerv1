@@ -2,6 +2,7 @@ from flask import Blueprint, jsonify, request
 from flask_login import current_user, login_required
 from models import Note, db
 from validators import (
+    MAX_NOTE_CONTENT_LEN,
     MAX_NOTE_TITLE_LEN,
     _clean_str,
     _month_bounds,
@@ -29,7 +30,12 @@ def manage_notes():
         content = data.get('content', '')
         if not isinstance(content, str):
             content = ''
-        pinned = bool(data.get('pinned', False))
+        if len(content) > MAX_NOTE_CONTENT_LEN:
+            return jsonify({'error': f'content must be at most {MAX_NOTE_CONTENT_LEN} characters'}), 400
+        raw_pinned = data.get('pinned', False)
+        if not isinstance(raw_pinned, bool):
+            return jsonify({'error': 'pinned must be a boolean'}), 400
+        pinned = raw_pinned
 
         note = Note(
             user_id=current_user.id,
@@ -115,9 +121,13 @@ def manage_note_item(note_id):
             content = data['content']
             if not isinstance(content, str):
                 return jsonify({'error': 'Content must be a string'}), 400
+            if len(content) > MAX_NOTE_CONTENT_LEN:
+                return jsonify({'error': f'content must be at most {MAX_NOTE_CONTENT_LEN} characters'}), 400
             note.content = content
         if 'pinned' in data:
-            note.pinned = bool(data['pinned'])
+            if not isinstance(data['pinned'], bool):
+                return jsonify({'error': 'pinned must be a boolean'}), 400
+            note.pinned = data['pinned']
         note.updated_at = utcnow()
         db.session.commit()
         return jsonify({
