@@ -103,7 +103,7 @@ def forgot_password():
 
     generic_message = (
         'If this account exists, a reset code has been generated (it expires in 30 minutes). '
-        'The code is printed in the server logs or can be provided by an admin.'
+        'Ask an administrator to retrieve it from the Admin Panel.'
     )
 
     if user:

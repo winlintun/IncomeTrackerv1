@@ -237,16 +237,10 @@ def delete_expense_budget(budget_id):
     return jsonify({'message': 'Budget deleted'})
 
 
-@expenses_bp.route('/api/expenses/stats')
-@login_required
-def expense_stats():
-    current_month = _valid_month(request.args.get('month') or utcnow().strftime('%Y-%m'))
-    if not current_month:
-        return jsonify({'error': 'month must be YYYY-MM'}), 400
-
+def build_expense_stats(user_id, month):
     expenses = Expense.query.filter(
-        Expense.user_id == current_user.id,
-        Expense.date.startswith(current_month)
+        Expense.user_id == user_id,
+        Expense.date.startswith(month)
     ).all()
 
     monthly_total = round(sum(_as_float(e.amount) for e in expenses), 2)
@@ -265,9 +259,7 @@ def expense_stats():
                 all_tags[tag] = round(all_tags.get(tag, 0.0) + amt, 2)
 
     budgets = {}
-    budget_rows = ExpenseBudget.query.filter_by(
-        user_id=current_user.id, month=current_month
-    ).all()
+    budget_rows = ExpenseBudget.query.filter_by(user_id=user_id, month=month).all()
     budget_by_type = {b.expense_type: b for b in budget_rows}
     for expense_type in VALID_EXPENSE_TYPES:
         spent = _as_float(by_type.get(expense_type, 0.0))
@@ -295,10 +287,19 @@ def expense_stats():
                 'status': _budget_status(spent, limit)
             }
 
-    return jsonify({
-        'month': current_month,
+    return {
+        'month': month,
         'monthly_total': monthly_total,
         'by_type': by_type,
         'by_tag': all_tags,
         'budgets': budgets
-    })
+    }
+
+
+@expenses_bp.route('/api/expenses/stats')
+@login_required
+def expense_stats():
+    current_month = _valid_month(request.args.get('month') or utcnow().strftime('%Y-%m'))
+    if not current_month:
+        return jsonify({'error': 'month must be YYYY-MM'}), 400
+    return jsonify(build_expense_stats(current_user.id, current_month))

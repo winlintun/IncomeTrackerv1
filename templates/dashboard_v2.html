@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="description" content="IncomeTracker command center — a calm, complete view of your income, expenses, budgets and goals.">
+    <meta name="color-scheme" content="light dark">
+    <title>IncomeTracker — Command Center</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        (function () {
+            var theme = null;
+            try { theme = localStorage.getItem('theme'); } catch (e) {}
+            if (theme !== 'dark' && theme !== 'light') {
+                theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            }
+            document.documentElement.setAttribute('data-theme', theme);
+            document.documentElement.classList.toggle('dark', theme === 'dark');
+        })();
+    </script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard-v2.css') }}">
+</head>
+<body class="v2-body">
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <div id="app" class="app-root">
+        <div class="boot-screen" role="status" aria-live="polite">
+            <div class="boot-inner">
+                <span class="brand-mark brand-mark-lg" aria-hidden="true">
+                    <svg viewBox="0 0 32 32" focusable="false">
+                        <path d="M9.5 21.5v-5.25M16 21.5V9.75M22.5 21.5v-8.25" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+                        <circle cx="22.5" cy="9.5" r="1.9" fill="currentColor"/>
+                    </svg>
+                </span>
+                <span class="boot-word">IncomeTracker</span>
+                <span class="boot-note">Opening your ledger<span class="boot-dots" aria-hidden="true"><i></i><i></i><i></i></span></span>
+            </div>
+        </div>
+    </div>
+    <div id="modal-root"></div>
+    <div id="toast-region" class="toast-region" role="status" aria-live="polite" aria-atomic="false"></div>
+    <noscript>
+        <div class="noscript-card">IncomeTracker needs JavaScript enabled to open the command center. You can still use the <a href="/classic">legacy console</a>.</div>
+    </noscript>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+    <script src="{{ url_for('static', filename='js/csrf.js') }}"></script>
+    <script type="module" src="{{ url_for('static', filename='js/dashboard-v2.js') }}"></script>
+</body>
+</html>

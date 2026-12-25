@@ -23,8 +23,9 @@ def manage_targets():
         if amount is None:
             return jsonify({'error': 'Invalid amount'}), 400
 
+        work_days_provided = 'work_days_per_week' in data
         work_days = data.get('work_days_per_week')
-        if work_days is not None:
+        if work_days_provided and work_days is not None:
             work_days = _valid_amount(work_days)
             if work_days is None or work_days > 7:
                 return jsonify({'error': 'work_days_per_week must be between 0 and 7'}), 400
@@ -32,7 +33,7 @@ def manage_targets():
         target = Target.query.filter_by(user_id=current_user.id, month=month).first()
         if target:
             target.amount = amount
-            if work_days is not None:
+            if work_days_provided:
                 target.work_days_per_week = work_days
         else:
             target = Target(
@@ -50,7 +51,7 @@ def manage_targets():
             if not target:
                 return jsonify({'error': 'Could not save target'}), 400
             target.amount = amount
-            if work_days is not None:
+            if work_days_provided:
                 target.work_days_per_week = work_days
             db.session.commit()
         return jsonify({

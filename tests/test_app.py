@@ -133,10 +133,10 @@ class TestAuthHardening:
         assert response.status_code == 401
         assert response.get_json()['error'] == 'Authentication required'
 
-    def test_unauthenticated_page_redirects_home(self, client):
+    def test_notes_redirects_to_command_center(self, client):
         response = client.get('/notes')
         assert response.status_code == 302
-        assert response.headers['Location'].endswith('/')
+        assert response.headers['Location'].endswith('/dashboard-v2?view=notes')
 
     def test_db_health_endpoint(self, client):
         response = client.get('/api/health/db')
@@ -194,6 +194,8 @@ class TestAuth:
         assert response.status_code == 200
         body = response.get_json()
         assert 'reset_token' not in body
+        assert 'administrator' in body['message'].lower()
+        assert 'server log' not in body['message'].lower()
         with flask_app.app_context():
             from models import PasswordResetToken
             assert PasswordResetToken.query.count() == 0
@@ -1049,15 +1051,20 @@ class TestJobEditFlow:
 
 
 class TestNotesPage:
-    def test_notes_page_accessible(self, auth_client):
+    def test_notes_page_redirects_to_command_center(self, auth_client):
         response = auth_client.get('/notes')
-        assert response.status_code == 200
-        assert b'Notes' in response.data
+        assert response.status_code == 302
+        assert response.headers['Location'].endswith('/dashboard-v2?view=notes')
 
 
 class TestDashboard:
-    def test_dashboard_accessible(self, client):
+    def test_root_redirects_to_command_center(self, client):
         response = client.get('/')
+        assert response.status_code == 302
+        assert response.headers['Location'].endswith('/dashboard-v2')
+
+    def test_classic_console_accessible(self, client):
+        response = client.get('/classic')
         assert response.status_code == 200
         assert b'IncomeTracker' in response.data
 
@@ -1401,7 +1408,8 @@ class TestJobDeletionSafety:
 
 class TestSecurityHeaders:
     def test_security_headers_present(self, client):
-        response = client.get('/')
+        response = client.get('/dashboard-v2')
+        assert response.status_code == 200
         assert response.headers['X-Content-Type-Options'] == 'nosniff'
         assert response.headers['X-Frame-Options'] == 'DENY'
         assert response.headers['Referrer-Policy'] == 'same-origin'
@@ -1466,7 +1474,7 @@ class TestXSSEscaping:
         parts = []
         with open(os.path.join(root, 'templates', name), encoding='utf-8') as fh:
             parts.append(fh.read())
-        js_map = {'index.html': 'app.js', 'note.html': 'notes.js'}
+        js_map = {'index.html': 'app.js'}
         if name in js_map:
             js_path = os.path.join(root, 'static', 'js', js_map[name])
             if os.path.exists(js_path):
@@ -1507,13 +1515,13 @@ class TestXSSEscaping:
         assert '&quot;' in body, 'escHtml must escape double quotes'
         assert '&#39;' in body, 'escHtml must escape single quotes'
 
-    def test_note_template_escapes_quotes(self):
-        template = self._template('note.html')
-        esc_html = re.search(r'function escHtml\(s\) \{.*?\}', template, re.S)
-        assert esc_html is not None
-        body = esc_html.group(0)
-        assert '&quot;' in body
-        assert '&#39;' in body
+    def test_command_center_escaper_covers_quotes(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, 'static', 'js', 'dashboard-v2.js'), encoding='utf-8') as fh:
+            source = fh.read()
+        assert 'function esc(value)' in source
+        for escaper in ('&amp;', '&lt;', '&gt;', '&quot;', '&#39;'):
+            assert escaper in source
 
     def test_xss_payloads_are_stored_but_escaped_on_render(self, auth_client):
         job = auth_client.post('/api/jobs', json={
@@ -1752,12 +1760,12 @@ class TestCSRFProtection:
         assert isinstance(token, str) and len(token) >= 32
 
     def test_templates_include_csrf_meta_tag(self, auth_client):
-        index_res = auth_client.get('/')
-        assert index_res.status_code == 200
-        assert b'<meta name="csrf-token"' in index_res.data
-        notes_res = auth_client.get('/notes')
-        assert notes_res.status_code == 200
-        assert b'<meta name="csrf-token"' in notes_res.data
+        classic_res = auth_client.get('/classic')
+        assert classic_res.status_code == 200
+        assert b'<meta name="csrf-token"' in classic_res.data
+        command_res = auth_client.get('/dashboard-v2')
+        assert command_res.status_code == 200
+        assert b'<meta name="csrf-token"' in command_res.data
 
     def test_mutating_api_rejected_without_csrf_when_enabled(self, app, auth_client):
         app.config['WTF_CSRF_ENABLED'] = True
@@ -1954,16 +1962,16 @@ class TestStaticAssets:
         '/static/css/app.css',
         '/static/js/app.js',
         '/static/js/csrf.js',
-        '/static/css/notes.css',
-        '/static/js/notes.js',
+        '/static/css/dashboard-v2.css',
+        '/static/js/dashboard-v2.js',
     ])
     def test_static_assets_served(self, client, path):
         res = client.get(path)
         assert res.status_code == 200
         assert len(res.data) > 0
 
-    def test_index_removes_duplicate_tailwind_v4(self, client):
-        html = client.get('/').get_data(as_text=True)
+    def test_classic_removes_duplicate_tailwind_v4(self, client):
+        html = client.get('/classic').get_data(as_text=True)
         assert 'cdn.tailwindcss.com' in html
         assert '@tailwindcss/browser@4' not in html
         assert 'aria-live="polite"' in html
@@ -1983,13 +1991,18 @@ class TestStaticAssets:
         assert 'window.generateResetCode' in js
         assert 'createChart(' in js
 
-    def test_notes_page_theme_toggle_and_keepalive(self, auth_client):
-        html = auth_client.get('/notes').get_data(as_text=True)
-        assert 'toggleTheme()' in html
-        assert 'view=expenses' in html
-        js = auth_client.get('/static/js/notes.js').get_data(as_text=True)
-        assert 'keepalive: true' in js
-        assert 'captureSnapshot' in js
+    def test_notes_consolidated_into_command_center(self, client):
+        response = client.get('/notes')
+        assert response.status_code == 302
+        assert response.headers['Location'].endswith('/dashboard-v2?view=notes')
+        js = client.get('/static/js/dashboard-v2.js').get_data(as_text=True)
+        assert 'renderNotesView' in js
+        assert '/api/notes' in js
+
+    def test_legacy_removed_notes_assets_are_gone(self, client):
+        assert client.get('/static/css/notes.css').status_code == 404
+        assert client.get('/static/js/notes.js').status_code == 404
+        assert client.get('/note.html').status_code == 404
 
 
 class TestResetTokenPruning:
@@ -2168,3 +2181,420 @@ class TestAdminAnalyticsAndMonetaryPrecision:
             'description': 'too big',
         })
         assert overflow_res.status_code == 400
+
+
+class TestDashboardV2:
+    def _seed_april(self, auth_client):
+        job_a = auth_client.post('/api/jobs', json={
+            'name': 'Design', 'hourly_rate': 200, 'hours_per_day': 8, 'color': '#1a7458'
+        }).get_json()
+        job_b = auth_client.post('/api/jobs', json={
+            'name': 'Tutoring', 'hourly_rate': 100, 'hours_per_day': 4, 'color': '#7768c2'
+        }).get_json()
+        for job_id, date, amount in [
+            (job_a['id'], '2026-03-10', 1000),
+            (job_a['id'], '2026-04-02', 2000),
+            (job_b['id'], '2026-04-05', 1000),
+        ]:
+            assert auth_client.post('/api/income', json={
+                'job_id': job_id, 'date': date, 'amount': amount
+            }).status_code == 201
+        assert auth_client.post('/api/expenses', json={
+            'date': '2026-04-09', 'amount': 400, 'description': 'Lunch',
+            'tags': ['food'], 'expense_type': 'daily'
+        }).status_code == 201
+        assert auth_client.post('/api/expenses', json={
+            'date': '2026-04-10', 'amount': 500, 'description': 'Rent',
+            'tags': ['rent'], 'expense_type': 'bills'
+        }).status_code == 201
+        assert auth_client.post('/api/expenses/budgets', json={
+            'month': '2026-04', 'expense_type': 'daily', 'limit_amount': 1000
+        }).status_code == 200
+        assert auth_client.post('/api/expenses/budgets', json={
+            'month': '2026-04', 'expense_type': 'bills', 'limit_amount': 400
+        }).status_code == 200
+        assert auth_client.post('/api/targets', json={
+            'month': '2026-04', 'amount': 4000, 'work_days_per_week': 5
+        }).status_code == 200
+        assert auth_client.post('/api/notes', json={
+            'title': 'Pinned plan', 'content': 'Keep going', 'pinned': True
+        }).status_code == 201
+        assert auth_client.post('/api/notes', json={
+            'title': 'Unpinned', 'content': 'Later', 'pinned': False
+        }).status_code == 201
+        return job_a, job_b
+
+    def test_summary_requires_auth(self, client):
+        response = client.get('/api/dashboard/summary')
+        assert response.status_code == 401
+
+    def test_summary_validates_query(self, auth_client):
+        assert auth_client.get('/api/dashboard/summary?month=2026-13').status_code == 400
+        assert auth_client.get('/api/dashboard/summary?month=bad').status_code == 400
+        assert auth_client.get('/api/dashboard/summary?month=2026-04&today=2026-04-31').status_code == 400
+        assert auth_client.get('/api/dashboard/summary?month=2026-04&today=bad').status_code == 400
+
+    def test_summary_kpis_target_trend_budgets_and_activity(self, auth_client):
+        job_a, job_b = self._seed_april(auth_client)
+        response = auth_client.get('/api/dashboard/summary?month=2026-04&today=2026-04-15')
+        assert response.status_code == 200
+        data = response.get_json()
+
+        assert data['month'] == '2026-04'
+        assert data['previous_month'] == '2026-03'
+        kpis = data['kpis']
+        assert kpis['income'] == {
+            'total': 3000.0,
+            'count': 2,
+            'previous': 1000.0,
+            'change_amount': 2000.0,
+            'delta_percent': 200.0,
+        }
+        assert kpis['expenses']['total'] == 900.0
+        assert kpis['expenses']['count'] == 2
+        assert kpis['expenses']['previous'] == 0.0
+        assert kpis['expenses']['delta_percent'] is None
+        assert kpis['expenses']['budget_limit'] == 1400.0
+        assert kpis['expenses']['budgeted_spend'] == 900.0
+        assert kpis['expenses']['budget_used_percent'] == pytest.approx(64.3)
+        assert kpis['net']['total'] == 2100.0
+        assert kpis['net']['previous'] == 1000.0
+        assert kpis['net']['delta_percent'] == 110.0
+        assert kpis['net']['savings_rate'] == 70.0
+
+        target = data['target']
+        assert target['set'] is True
+        assert target['amount'] == 4000.0
+        assert target['earned'] == 3000.0
+        assert target['remaining'] == 1000.0
+        assert target['percent'] == 75.0
+        assert target['expected_percent'] == 50.0
+        assert target['status'] == 'ahead'
+        assert target['days_in_month'] == 30
+        assert target['days_elapsed'] == 15
+        assert target['days_remaining'] == 15
+        assert target['projected'] == 6000.0
+        assert target['pacing_unit'] == 'workday'
+        assert target['work_days_remaining'] == 12.0
+        assert target['daily_needed'] == pytest.approx(83.33)
+        assert target['is_achieved'] is False
+
+        trend = data['cashflow']
+        assert [item['month'] for item in trend] == [
+            '2025-11', '2025-12', '2026-01', '2026-02', '2026-03', '2026-04'
+        ]
+        assert trend[0] == {'month': '2025-11', 'income': 0.0, 'expenses': 0.0, 'net': 0.0}
+        assert trend[-2] == {'month': '2026-03', 'income': 1000.0, 'expenses': 0.0, 'net': 1000.0}
+        assert trend[-1] == {'month': '2026-04', 'income': 3000.0, 'expenses': 900.0, 'net': 2100.0}
+
+        expenses = data['expenses']
+        assert expenses['total'] == 900.0
+        assert expenses['by_type'] == {'daily': 400.0, 'bills': 500.0}
+        assert expenses['by_tag'] == {'food': 400.0, 'rent': 500.0}
+        assert expenses['budgets']['daily']['status'] == 'ok'
+        assert expenses['budgets']['daily']['percent'] == 40.0
+        assert expenses['budgets']['bills']['status'] == 'over'
+        assert expenses['budgets']['bills']['remaining'] == -100.0
+        assert expenses['budgets']['work']['status'] == 'unset'
+
+        jobs = data['jobs']
+        assert [job['name'] for job in jobs] == ['Design', 'Tutoring']
+        assert jobs[0]['id'] == job_a['id']
+        assert jobs[0]['month_income'] == 2000.0
+        assert jobs[0]['month_entries'] == 1
+        assert jobs[0]['share_percent'] == 66.7
+        assert jobs[0]['estimated_daily'] == 1600.0
+        assert jobs[0]['color'] == '#1a7458'
+        assert jobs[1]['id'] == job_b['id']
+        assert jobs[1]['share_percent'] == 33.3
+
+        recent = data['recent_transactions']
+        assert [item['kind'] for item in recent] == ['expense', 'expense', 'income', 'income', 'income']
+        assert recent[0]['title'] == 'Rent'
+        assert recent[0]['amount'] == 500.0
+        assert recent[0]['expense_type'] == 'bills'
+        assert recent[0]['tags'] == ['rent']
+        income_item = recent[2]
+        assert income_item['job_id'] == job_b['id']
+        assert income_item['job_name'] == 'Tutoring'
+        assert income_item['job_color'] == '#7768c2'
+        assert income_item['title'] == 'Tutoring'
+
+        assert data['notes']['total'] == 2
+        assert [note['title'] for note in data['notes']['pinned']] == ['Pinned plan']
+
+    def test_summary_closed_month_achieved_and_behind(self, auth_client, sample_job):
+        auth_client.post('/api/income', json={
+            'job_id': sample_job['id'], 'date': '2026-03-05', 'amount': 2500
+        })
+        auth_client.post('/api/targets', json={'month': '2026-03', 'amount': 2000})
+        data = auth_client.get('/api/dashboard/summary?month=2026-03&today=2026-04-15').get_json()
+        target = data['target']
+        assert target['status'] == 'achieved'
+        assert target['is_achieved'] is True
+        assert target['percent'] == 125.0
+        assert target['remaining'] == 0.0
+        assert target['projected'] == 2500.0
+        assert target['daily_needed'] == 0.0
+        assert target['days_elapsed'] == 31
+        assert target['days_remaining'] == 0
+
+        auth_client.post('/api/targets', json={'month': '2026-02', 'amount': 5000})
+        missed = auth_client.get('/api/dashboard/summary?month=2026-02&today=2026-04-15').get_json()['target']
+        assert missed['status'] == 'behind'
+        assert missed['is_achieved'] is False
+        assert missed['remaining'] == 5000.0
+        assert missed['projected'] == 0.0
+        assert missed['days_remaining'] == 0
+
+    def test_summary_scheduled_month_and_no_target(self, auth_client):
+        auth_client.post('/api/targets', json={'month': '2026-05', 'amount': 3100})
+        data = auth_client.get('/api/dashboard/summary?month=2026-05&today=2026-04-15').get_json()
+        target = data['target']
+        assert target['status'] == 'scheduled'
+        assert target['days_elapsed'] == 0
+        assert target['days_remaining'] == 31
+        assert target['expected_percent'] == 0.0
+        assert target['projected'] == 0.0
+        assert target['daily_needed'] == 100.0
+        assert target['pacing_unit'] == 'day'
+
+        no_target = auth_client.get('/api/dashboard/summary?month=2026-06&today=2026-04-15').get_json()['target']
+        assert no_target['set'] is False
+        assert no_target['status'] == 'no_target'
+        assert no_target['amount'] is None
+        assert no_target['remaining'] is None
+        assert no_target['percent'] is None
+        assert no_target['projected'] is None
+
+    def test_summary_future_month_already_funded_is_achieved(self, auth_client, sample_job):
+        auth_client.post('/api/income', json={
+            'job_id': sample_job['id'], 'date': '2026-05-02', 'amount': 5000
+        })
+        auth_client.post('/api/targets', json={'month': '2026-05', 'amount': 4000})
+        target = auth_client.get('/api/dashboard/summary?month=2026-05&today=2026-04-15').get_json()['target']
+        assert target['status'] == 'achieved'
+        assert target['is_achieved'] is True
+        assert target['projected'] == 5000.0
+        assert target['daily_needed'] == 0.0
+        assert target['days_elapsed'] == 0
+
+    def test_summary_zero_amount_target_is_treated_as_achieved(self, auth_client):
+        auth_client.post('/api/targets', json={'month': '2026-04', 'amount': 0})
+        target = auth_client.get('/api/dashboard/summary?month=2026-04&today=2026-04-15').get_json()['target']
+        assert target['set'] is True
+        assert target['amount'] == 0.0
+        assert target['percent'] == 100.0
+        assert target['remaining'] == 0.0
+        assert target['status'] == 'achieved'
+        assert target['is_achieved'] is True
+        assert target['daily_needed'] == 0.0
+
+    def test_summary_budget_usage_excludes_unbudgeted_categories(self, auth_client):
+        auth_client.post('/api/expenses', json={
+            'date': '2026-04-09', 'amount': 400, 'description': 'Lunch', 'expense_type': 'daily'
+        })
+        auth_client.post('/api/expenses', json={
+            'date': '2026-04-10', 'amount': 2000, 'description': 'Rent', 'expense_type': 'bills'
+        })
+        auth_client.post('/api/expenses/budgets', json={
+            'month': '2026-04', 'expense_type': 'daily', 'limit_amount': 1000
+        })
+        data = auth_client.get('/api/dashboard/summary?month=2026-04&today=2026-04-15').get_json()
+        expenses = data['kpis']['expenses']
+        assert expenses['total'] == 2400.0
+        assert expenses['budget_limit'] == 1000.0
+        assert expenses['budgeted_spend'] == 400.0
+        assert expenses['budget_used_percent'] == 40.0
+        assert data['expenses']['budgets']['daily']['percent'] == 40.0
+        assert data['expenses']['budgets']['bills']['status'] == 'unset'
+        assert data['expenses']['budgets']['bills']['spent'] == 2000.0
+
+    def test_summary_zero_limit_budgets_are_consistent(self, auth_client):
+        auth_client.post('/api/expenses/budgets', json={
+            'month': '2026-04', 'expense_type': 'daily', 'limit_amount': 0
+        })
+        before = auth_client.get('/api/dashboard/summary?month=2026-04&today=2026-04-15').get_json()
+        expenses = before['kpis']['expenses']
+        assert expenses['budget_limit'] == 0.0
+        assert expenses['budgeted_spend'] == 0.0
+        assert expenses['budget_used_percent'] is None
+        assert before['expenses']['budgets']['daily']['status'] == 'ok'
+        assert before['expenses']['budgets']['daily']['percent'] is None
+
+        auth_client.post('/api/expenses', json={
+            'date': '2026-04-09', 'amount': 50, 'description': 'Coffee', 'expense_type': 'daily'
+        })
+        after = auth_client.get('/api/dashboard/summary?month=2026-04&today=2026-04-15').get_json()
+        expenses = after['kpis']['expenses']
+        assert expenses['budget_limit'] == 0.0
+        assert expenses['budgeted_spend'] == 50.0
+        assert expenses['budget_used_percent'] is None
+        assert after['expenses']['budgets']['daily']['status'] == 'over'
+        assert after['expenses']['budgets']['daily']['percent'] is None
+
+    def test_summary_last_day_of_current_month_is_not_closed(self, auth_client, sample_job):
+        auth_client.post('/api/income', json={
+            'job_id': sample_job['id'], 'date': '2026-04-02', 'amount': 1000
+        })
+        auth_client.post('/api/targets', json={'month': '2026-04', 'amount': 5000})
+        target = auth_client.get('/api/dashboard/summary?month=2026-04&today=2026-04-30').get_json()['target']
+        assert target['status'] == 'behind'
+        assert target['is_achieved'] is False
+        assert target['days_elapsed'] == 30
+        assert target['days_remaining'] == 0
+        assert target['expected_percent'] == 100.0
+        assert target['projected'] == 1000.0
+        assert target['daily_needed'] == 4000.0
+
+    def test_summary_year_rollover_cashflow_and_previous_month(self, auth_client, sample_job):
+        auth_client.post('/api/income', json={
+            'job_id': sample_job['id'], 'date': '2025-12-15', 'amount': 1000
+        })
+        auth_client.post('/api/income', json={
+            'job_id': sample_job['id'], 'date': '2026-01-10', 'amount': 2000
+        })
+        auth_client.post('/api/expenses', json={
+            'date': '2025-12-20', 'amount': 300, 'description': 'Celebration'
+        })
+        data = auth_client.get('/api/dashboard/summary?month=2026-01&today=2026-01-31').get_json()
+        assert data['previous_month'] == '2025-12'
+        assert [item['month'] for item in data['cashflow']] == [
+            '2025-08', '2025-09', '2025-10', '2025-11', '2025-12', '2026-01'
+        ]
+        assert data['cashflow'][-2] == {'month': '2025-12', 'income': 1000.0, 'expenses': 300.0, 'net': 700.0}
+        assert data['cashflow'][-1] == {'month': '2026-01', 'income': 2000.0, 'expenses': 0.0, 'net': 2000.0}
+        assert data['kpis']['income']['previous'] == 1000.0
+        assert data['kpis']['income']['delta_percent'] == 100.0
+        assert data['kpis']['expenses']['previous'] == 300.0
+        assert data['kpis']['expenses']['delta_percent'] == -100.0
+
+    def test_summary_custom_months_window_and_validation(self, auth_client, sample_job):
+        for date, amount in [('2025-02-10', 100), ('2025-12-15', 1000), ('2026-01-10', 2000)]:
+            auth_client.post('/api/income', json={
+                'job_id': sample_job['id'], 'date': date, 'amount': amount
+            })
+        twelve = auth_client.get('/api/dashboard/summary?month=2026-01&today=2026-01-31&months=12').get_json()
+        assert twelve['trend_months'] == 12
+        assert len(twelve['cashflow']) == 12
+        assert twelve['cashflow'][0]['month'] == '2025-02'
+        assert twelve['cashflow'][0]['income'] == 100.0
+        assert twelve['cashflow'][-1]['month'] == '2026-01'
+        assert twelve['cashflow'][-1]['income'] == 2000.0
+        assert twelve['kpis']['income']['total'] == 2000.0
+
+        one = auth_client.get('/api/dashboard/summary?month=2026-01&today=2026-01-31&months=1').get_json()
+        assert one['trend_months'] == 1
+        assert one['cashflow'] == [{'month': '2026-01', 'income': 2000.0, 'expenses': 0.0, 'net': 2000.0}]
+
+        twenty_four = auth_client.get('/api/dashboard/summary?month=2026-01&today=2026-01-31&months=24').get_json()
+        assert twenty_four['trend_months'] == 24
+        assert len(twenty_four['cashflow']) == 24
+        assert twenty_four['cashflow'][0]['month'] == '2024-02'
+        for bad in ['0', '25', 'abc', '', '1.5', '-6']:
+            response = auth_client.get(f'/api/dashboard/summary?month=2026-01&months={bad}')
+            assert response.status_code == 400
+            assert response.get_json()['error'] == 'months must be an integer between 1 and 24'
+
+    def test_summary_default_month_and_today_use_utcnow(self, auth_client, monkeypatch):
+        from datetime import datetime
+        monkeypatch.setattr('routes.dashboard.utcnow', lambda: datetime(2026, 4, 15, 9, 30, 0))
+        data = auth_client.get('/api/dashboard/summary').get_json()
+        assert data['month'] == '2026-04'
+        assert data['today'] == '2026-04-15'
+        assert data['previous_month'] == '2026-03'
+        assert data['target']['days_elapsed'] == 15
+        assert data['target']['days_remaining'] == 15
+
+    def test_summary_recent_activity_merges_and_orders_beyond_eight(self, auth_client, sample_job):
+        for day in range(1, 7):
+            auth_client.post('/api/income', json={
+                'job_id': sample_job['id'], 'date': f'2026-04-{day:02d}', 'amount': 100 + day
+            })
+        for day in range(1, 7):
+            auth_client.post('/api/expenses', json={
+                'date': f'2026-04-{day:02d}', 'amount': 10 + day, 'description': f'Expense {day}'
+            })
+        recent = auth_client.get('/api/dashboard/summary?month=2026-04&today=2026-04-15').get_json()['recent_transactions']
+        assert len(recent) == 8
+        assert [item['kind'] for item in recent] == [
+            'expense', 'income', 'expense', 'income', 'expense', 'income', 'expense', 'income'
+        ]
+        assert [item['date'] for item in recent] == [
+            '2026-04-06', '2026-04-06', '2026-04-05', '2026-04-05',
+            '2026-04-04', '2026-04-04', '2026-04-03', '2026-04-03',
+        ]
+        assert recent[0]['title'] == 'Expense 6'
+        assert recent[1]['title'] == 'Test Job'
+
+    def test_summary_is_scoped_to_current_user(self, app, auth_client):
+        with app.app_context():
+            hashed = bcrypt.generate_password_hash('otherpass').decode('utf-8')
+            other = User(username='othersummary', password_hash=hashed, role='user')
+            db.session.add(other)
+            db.session.commit()
+            other_job = Job(name='Secret Job', hourly_rate=999, hours_per_day=8, color='#000000', user_id=other.id)
+            db.session.add(other_job)
+            db.session.commit()
+            db.session.add(IncomeRecord(user_id=other.id, job_id=other_job.id, job_name='Secret Job',
+                                        date='2026-04-03', amount=99999))
+            db.session.add(Expense(user_id=other.id, date='2026-04-04', amount=4444, description='Secret', tags='x'))
+            db.session.add(Target(user_id=other.id, month='2026-04', amount=88888))
+            db.session.add(Note(user_id=other.id, title='Secret note', content='hidden', pinned=True))
+            db.session.commit()
+
+        data = auth_client.get('/api/dashboard/summary?month=2026-04&today=2026-04-15').get_json()
+        assert data['kpis']['income']['total'] == 0.0
+        assert data['kpis']['expenses']['total'] == 0.0
+        assert data['jobs'] == []
+        assert data['recent_transactions'] == []
+        assert data['notes'] == {'total': 0, 'pinned': []}
+        assert data['target']['set'] is False
+        assert all(item['income'] == 0.0 for item in data['cashflow'])
+
+    def test_target_work_days_can_be_cleared_and_preserved(self, auth_client):
+        created = auth_client.post('/api/targets', json={
+            'month': '2026-08', 'amount': 30000, 'work_days_per_week': 5
+        }).get_json()
+        assert created['work_days_per_week'] == 5.0
+
+        kept = auth_client.post('/api/targets', json={
+            'month': '2026-08', 'amount': 32000
+        }).get_json()
+        assert kept['amount'] == 32000.0
+        assert kept['work_days_per_week'] == 5.0
+
+        cleared = auth_client.post('/api/targets', json={
+            'month': '2026-08', 'amount': 32000, 'work_days_per_week': None
+        }).get_json()
+        assert cleared['work_days_per_week'] is None
+        listed = auth_client.get('/api/targets').get_json()
+        assert listed[0]['work_days_per_week'] is None
+
+    def test_target_invalid_work_days_rejected(self, auth_client):
+        assert auth_client.post('/api/targets', json={
+            'month': '2026-08', 'amount': 30000, 'work_days_per_week': 8
+        }).status_code == 400
+        assert auth_client.post('/api/targets', json={
+            'month': '2026-08', 'amount': 30000, 'work_days_per_week': 'five'
+        }).status_code == 400
+
+    def test_dashboard_v2_page_and_assets(self, client):
+        response = client.get('/dashboard-v2')
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert 'IncomeTracker' in html
+        assert 'dashboard-v2.css' in html
+        assert 'dashboard-v2.js' in html
+        assert 'name="csrf-token"' in html
+        assert 'csrf.js' in html
+        assert 'href="/classic"' in html
+        assert 'cdn.jsdelivr.net/npm/chart.js' in html
+        csp = response.headers.get('Content-Security-Policy', '')
+        assert 'cdn.jsdelivr.net' in csp
+        assert 'fonts.googleapis.com' in csp
+
+        for path in ['/static/css/dashboard-v2.css', '/static/js/dashboard-v2.js']:
+            asset = client.get(path)
+            assert asset.status_code == 200
+            assert len(asset.data) > 0

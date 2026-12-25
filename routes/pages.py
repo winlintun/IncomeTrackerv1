@@ -1,4 +1,4 @@
-from flask import Blueprint, current_app, jsonify, render_template
+from flask import Blueprint, current_app, jsonify, redirect, render_template, url_for
 from flask_login import current_user
 from sqlalchemy import text
 from models import db
@@ -23,4 +23,19 @@ def db_health():
 
 @pages_bp.route('/')
 def index():
+    return redirect(url_for('pages.dashboard_v2'))
+
+
+@pages_bp.route('/dashboard-v2')
+def dashboard_v2():
+    return render_template('dashboard_v2.html')
+
+
+@pages_bp.route('/classic')
+def classic():
     return render_template('index.html')
+
+
+@pages_bp.route('/notes')
+def notes_redirect():
+    return redirect(url_for('pages.dashboard_v2', view='notes'))

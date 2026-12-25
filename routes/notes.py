@@ -1,4 +1,4 @@
-from flask import Blueprint, jsonify, render_template, request
+from flask import Blueprint, jsonify, request
 from flask_login import current_user, login_required
 from models import Note, db
 from validators import (
@@ -12,12 +12,6 @@ from validators import (
 )
 
 notes_bp = Blueprint('notes', __name__)
-
-
-@notes_bp.route('/notes')
-@login_required
-def notes_page():
-    return render_template('note.html')
 
 
 @notes_bp.route('/api/notes', methods=['GET', 'POST'])

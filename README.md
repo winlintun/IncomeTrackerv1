@@ -4,14 +4,15 @@ A full-stack web application built with Flask and PostgreSQL to help users track
 
 ## Features
 
-*   **User Authentication & Profile**: Secure registration, login, CSRF protection, rate limiting, profile management, and password change using `Flask-Login` and `Flask-Bcrypt`.
+*   **User Authentication & Profile**: Secure registration, login, forgot/reset password, CSRF protection, rate limiting, profile management, and password change using `Flask-Login` and `Flask-Bcrypt`. Login, registration, forgot-password and reset-password now live inside the Command Center.
 *   **Password Reset**: Time-limited (30-minute), single-use reset codes with automatic expired-token pruning and one-click reset-code generation in the Admin Panel (no email dependency).
-*   **Dashboard & Monthly Summary**: Track monthly earnings, expenses, net balance, daily average, weekly activity, job distribution, and multi-chart monthly breakdowns with deep-linked URL routing (`/?view=...`).
+*   **Command Center (`/dashboard-v2`, default)**: The main product. A premium, light/dark dashboard and full CRUD workspace for income, expenses, budgets, jobs, targets and notes — with a **Performance** executive view (income, net profit, margin, momentum, target hit rate and budget signals), interactive 6M/12M/24M charts with tooltips and legends, daily income/expense charts with clickable category and job mixes, a collapsible grouped sidebar, layout-matched skeleton loading, polished empty/error states, responsive mobile layouts and an aggregated `GET /api/dashboard/summary` endpoint. `/` redirects here and `/notes` redirects to the in-app Notes view. See `docs/dashboard-v2.md` for the design system, API contract and implementation plan.
+*   **Legacy Console (`/classic`)**: The original single-page dashboard remains available as an admin fallback (Admin console link in the Command Center sidebar) while the remaining admin tools are migrated.
 *   **Income & Job Management**: Manage job profiles (hourly rate, daily hours, color) with calendar-based income tracking, work-pace estimation, and quick logging.
 *   **Monthly Targets**: Set, track, and delete monthly income targets with visual progress tracking.
 *   **Expenses & Monthly Budgets**: Categorized and tagged expense tracking with per-category monthly spending limits and budget alerts.
-*   **Notes (`/notes`)**: Dedicated notes workspace with search, pinning, reliable autosave, and synced light/dark theme toggle.
-*   **Admin Panel**: System-wide stats, 30-day income trend chart, recent activity, user role management (strict single-admin enforcement), and password reset code generation.
+*   **Notes**: Integrated into `/dashboard-v2?view=notes` with search, pinning, the same light/dark theme and overview previews; the separate classic notes page and assets were removed.
+*   **Admin Panel**: System-wide stats, 30-day income trend chart, recent activity, user role management (strict single-admin enforcement), and password reset code generation — accessible via the legacy console at `/classic?view=admin`.
 *   **Filtering & Pagination**: Optional `month`, `limit`, and `offset` query parameters (with `X-Total-Count` header) on `/api/income`, `/api/expenses`, and `/api/notes`.
 *   **PostgreSQL Database**: Exact `NUMERIC(12, 2)` monetary storage using PostgreSQL and `Flask-SQLAlchemy` (SQLite fallback in development).
 
@@ -102,7 +103,14 @@ Works the same on Linux, macOS, and Windows. The app connects to **your own Post
 ```bash
 python -m pytest tests/
 ```
-The test suite always uses an in-memory SQLite database (`sqlite://`) and refuses to run against any other connected database, so it is safe to run locally and in CI.
+The test suite always uses an in-memory SQLite database (`sqlite://`) and refuses to run against any other connected database, so it is safe to run locally and in CI. A browser regression suite covers the Command Center UI:
+
+```bash
+npm install
+npx playwright install chromium
+npm run test:e2e
+```
+`npm run test:e2e` starts Flask against a temporary SQLite database seeded by `tests/e2e/seed_dashboard_v2.py`, runs Playwright groups for overview/performance/ledger charts and ranges, income validation, target rules, budget copy, pin de-duplication, CSRF recovery, sidebar rail/groups, mobile accessibility, last-day pacing, default-route redirects and the register/forgot/reset auth flows, then cleans up after itself.
 
 ## Deployment Guide (Koyeb / Railway / Render)
 
@@ -139,11 +147,14 @@ This means your hosting provider (like Koyeb) requires you to use their specific
 
 *   `app.py`: Flask app configuration, security headers, CSRF enforcement, error handlers, and blueprint registration.
 *   `models.py`: SQLAlchemy models (`User`, `Job`, `IncomeRecord`, `Target`, `Note`, `Expense`, `ExpenseBudget`, `PasswordResetToken`, `Setting`).
-*   `routes/`: Modular Flask blueprints (`auth.py`, `jobs.py`, `income.py`, `targets.py`, `expenses.py`, `notes.py`, `admin.py`, `pages.py`).
+*   `routes/`: Modular Flask blueprints (`auth.py`, `jobs.py`, `income.py`, `targets.py`, `expenses.py`, `dashboard.py`, `notes.py`, `admin.py`, `pages.py`).
 *   `db_init.py`: Startup table initialization and idempotent schema migrations.
 *   `extensions.py`, `security.py`, `validators.py`: Shared extensions, CSRF/rate-limiting helpers, and input/pagination validators.
-*   `templates/`: HTML templates (`index.html` SPA shell and `note.html` notes workspace).
-*   `static/`: Frontend CSS (`css/app.css`, `css/notes.css`) and JavaScript (`js/app.js`, `js/notes.js`, `js/csrf.js`).
+*   `templates/`: HTML templates (`dashboard_v2.html` default command-center shell and `index.html` legacy console shell served at `/classic`).
+*   `static/`: Frontend CSS (`css/dashboard-v2.css`, `css/app.css` for the legacy console) and JavaScript (`js/dashboard-v2.js`, `js/app.js`, `js/csrf.js`). The old `note.html`, `notes.css` and `notes.js` were removed after folding Notes into the Command Center.
+*   `tests/e2e/`: Committed Playwright browser regression suite and its temporary-database seed helper.
+*   `routes/dashboard.py`: Aggregated `GET /api/dashboard/summary` analytics endpoint for the command center.
+*   `docs/dashboard-v2.md`: Design system, API contract and implementation plan for `/dashboard-v2`.
 *   `tests/test_app.py`: Automated `pytest` suite running against in-memory SQLite.
 *   `requirements.txt`: Python dependencies.
 *   `Procfile`: Command to run the web process in production.

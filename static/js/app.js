@@ -22,6 +22,8 @@
         // restores the original value.
         const escHandlerArg = (s = '') => escAttr(escJs(s));
         const savedTheme = (() => { try { return localStorage.getItem('theme'); } catch (e) { return null; } })();
+        const CLASSIC_BASE = window.location.pathname.indexOf('/classic') === 0 ? '/classic' : '/';
+        const NOTES_URL = '/dashboard-v2?view=notes';
         const VALID_VIEWS = new Set(['dashboard', 'income', 'expenses', 'jobs', 'targets', 'summary', 'admin', 'profile']);
         const activeCharts = new Map();
 
@@ -53,7 +55,7 @@
         }
 
         function viewToUrl(view) {
-            return view === 'dashboard' ? '/' : `/?view=${encodeURIComponent(view)}`;
+            return view === 'dashboard' ? CLASSIC_BASE : `${CLASSIC_BASE}?view=${encodeURIComponent(view)}`;
         }
 
         function getMonthDayStats(ym) {
@@ -114,7 +116,7 @@
             const raw = (event.state && event.state.view) || new URLSearchParams(window.location.search).get('view') || 'dashboard';
             const resolved = resolveView(raw);
             if (resolved === 'notes') {
-                window.location.href = '/notes';
+                window.location.href = NOTES_URL;
                 return;
             }
             state.currentView = resolved;
@@ -156,7 +158,7 @@
                     await fetchData();
                     const viewParam = new URLSearchParams(window.location.search).get('view');
                     if (viewParam === 'notes') {
-                        window.location.replace('/notes');
+                        window.location.replace(NOTES_URL);
                         return;
                     }
                     state.currentView = resolveView(viewParam || 'dashboard');
@@ -572,10 +574,13 @@
                         <button onclick="window.setView('targets')" class="px-6 py-2 rounded-xl text-sm font-bold transition-all ${state.currentView === 'targets' ? 'bg-white shadow-sm text-zinc-900' : 'text-zinc-400 hover:text-zinc-600'}">Targets</button>
                         <button onclick="window.setView('summary')" class="px-6 py-2 rounded-xl text-sm font-bold transition-all ${state.currentView === 'summary' ? 'bg-white shadow-sm text-zinc-900' : 'text-zinc-400 hover:text-zinc-600'}">Summary</button>
                         ${state.user.role === 'admin' ? `<button onclick="window.setView('admin')" class="px-6 py-2 rounded-xl text-sm font-bold transition-all ${state.currentView === 'admin' ? 'bg-white shadow-sm text-zinc-900' : 'text-zinc-400 hover:text-zinc-600'}">Admin</button>` : ''}
-                        <button onclick="window.location.href='/notes'" class="px-6 py-2 rounded-xl text-sm font-bold transition-all ${state.currentView === 'notes' ? 'bg-white shadow-sm text-zinc-900' : 'text-zinc-400 hover:text-zinc-600'}">Notes</button>
+                        <button onclick="window.location.href='/dashboard-v2?view=notes'" class="px-6 py-2 rounded-xl text-sm font-bold transition-all ${state.currentView === 'notes' ? 'bg-white shadow-sm text-zinc-900' : 'text-zinc-400 hover:text-zinc-600'}">Notes</button>
                     </div>
 
                     <div class="flex items-center gap-2 md:gap-4">
+                        <a href="/dashboard-v2" title="Open the new command center" aria-label="Open the new command center" class="w-10 h-10 rounded-xl border border-black/5 flex items-center justify-center text-zinc-400 hover:text-emerald-600 hover:bg-emerald-50 transition-all">
+                            <i data-lucide="sparkles"></i>
+                        </a>
                         <button type="button" onclick="window.toggleTheme()" title="Toggle light/dark theme" aria-label="Toggle light or dark theme" class="w-10 h-10 rounded-xl border border-black/5 flex items-center justify-center text-zinc-400 hover:text-zinc-900 transition-all">
                             <i data-lucide="${state.theme === 'dark' ? 'sun' : 'moon'}"></i>
                         </button>
@@ -625,7 +630,7 @@
                                         <i data-lucide="shield-check"></i> Admin
                                     </button>
                                 ` : ''}
-                                <button onclick="window.location.href='/notes'" class="flex items-center gap-4 p-4 rounded-2xl font-bold ${state.currentView === 'notes' ? 'bg-zinc-900 text-white' : 'text-zinc-500 hover:bg-zinc-50'}">
+                                <button onclick="window.location.href='/dashboard-v2?view=notes'" class="flex items-center gap-4 p-4 rounded-2xl font-bold ${state.currentView === 'notes' ? 'bg-zinc-900 text-white' : 'text-zinc-500 hover:bg-zinc-50'}">
                                     <i data-lucide="notebook-pen"></i> Notes
                                 </button>
                                 <button onclick="window.setView('profile')" class="flex items-center gap-4 p-4 rounded-2xl font-bold ${state.currentView === 'profile' ? 'bg-zinc-900 text-white' : 'text-zinc-500 hover:bg-zinc-50'}">
@@ -650,7 +655,7 @@
         window.setView = (view, options = { push: true }) => {
             const resolved = resolveView(view);
             if (resolved === 'notes') {
-                window.location.href = '/notes';
+                window.location.href = NOTES_URL;
                 return;
             }
             const changed = state.currentView !== resolved;
@@ -758,7 +763,7 @@
             destroyAllCharts();
             state.user = null;
             state.currentView = 'dashboard';
-            window.history.replaceState({ view: 'dashboard' }, '', '/');
+            window.history.replaceState({ view: 'dashboard' }, '', CLASSIC_BASE);
             render();
         };
 
