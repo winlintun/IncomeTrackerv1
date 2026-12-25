@@ -1,27 +1,53 @@
+# Dependencies and build output
 node_modules/
 build/
 dist/
 coverage/
-.DS_Store
-*.log
+htmlcov/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Python
+__pycache__/
+__pycache__/*
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+venv/
+.venv/
+env/
+server/
+
+# Environment and secrets
 .env*
 !.env.example
-instance
+
+# Local databases and backups
+instance/
 *.db
-railway_backup.py
-railway_backup1.py
+*.sqlite
+*.sqlite3
+pytest_income.sqlite
+income_tracker.sqlite
 backups/
 railway_backup/
-__pycache__
-__pycache__/*
-read_and_fix.md
-env/
-venv/
-server/
-pytest_income.sqlite
+railway_backup.py
+railway_backup1.py
 
-income_tracker.sqlite
+# Local tooling and editor state
 .qoder/
 opencode.json
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
 
-.vscode
+# Scratch files and logs
+*.log
+read_and_fix.md
