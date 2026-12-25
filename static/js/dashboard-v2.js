@@ -1,7 +1,7 @@
 'use strict';
 
 /* ==========================================================================
-   IncomeTracker Command Center — application module
+   IncomeTracker — personal ledger application module
    ========================================================================== */
 
 const BRAND_SVG = `<svg viewBox="0 0 32 32" focusable="false"><path d="M9.5 21.5v-5.25M16 21.5V9.75M22.5 21.5v-8.25" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="22.5" cy="9.5" r="1.9" fill="currentColor"/></svg>`;
@@ -15,6 +15,7 @@ const CATEGORY = {
         desc: 'Food, transport and everyday living',
         colorVar: '--cat-daily',
         softVar: '--cat-daily-soft',
+        inkVar: '--cat-daily-ink',
         icon: 'coffee'
     },
     bills: {
@@ -22,6 +23,7 @@ const CATEGORY = {
         desc: 'Rent, utilities and recurring costs',
         colorVar: '--cat-bills',
         softVar: '--cat-bills-soft',
+        inkVar: '--cat-bills-ink',
         icon: 'file-text'
     },
     work: {
@@ -29,6 +31,7 @@ const CATEGORY = {
         desc: 'Tools, travel and work-related spend',
         colorVar: '--cat-work',
         softVar: '--cat-work-soft',
+        inkVar: '--cat-work-ink',
         icon: 'laptop'
     },
     'one-time': {
@@ -36,20 +39,21 @@ const CATEGORY = {
         desc: 'Occasional and larger purchases',
         colorVar: '--cat-one',
         softVar: '--cat-one-soft',
+        inkVar: '--cat-one-ink',
         icon: 'shopping-bag'
     }
 };
 
-const JOB_COLORS = ['#1a7458', '#3f7a8c', '#7768c2', '#c38a2d', '#c4675a', '#b65d86', '#394867', '#18181b'];
+const JOB_COLORS = ['#2447e8', '#0a7359', '#e0a21a', '#c9412b', '#6b5ce7', '#9c446b', '#346b7a', '#101b36'];
 const COLOR_NAMES = {
-    '#1a7458': 'Evergreen',
-    '#3f7a8c': 'Steel teal',
-    '#7768c2': 'Iris',
-    '#c38a2d': 'Amber',
-    '#c4675a': 'Terracotta',
-    '#b65d86': 'Mulberry',
-    '#394867': 'Slate navy',
-    '#18181b': 'Ink black'
+    '#2447e8': 'Cobalt',
+    '#0a7359': 'Jade',
+    '#e0a21a': 'Marigold',
+    '#c9412b': 'Vermilion',
+    '#6b5ce7': 'Violet',
+    '#9c446b': 'Mulberry',
+    '#346b7a': 'Steel teal',
+    '#101b36': 'Navy ink'
 };
 const EXPENSE_OPTION_LABELS = {
     daily: 'Daily — Food & transit',
@@ -220,7 +224,7 @@ function cssVar(name) {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-function safeColor(color, fallback = '#1a7458') {
+function safeColor(color, fallback = '#2447e8') {
     return typeof color === 'string' && HEX_RE.test(color) ? color : fallback;
 }
 
@@ -239,7 +243,7 @@ function contrastInk(color) {
     const rgb = parseHex(color);
     if (!rgb) return '#ffffff';
     const brightness = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
-    return brightness > 140 ? '#12231c' : '#ffffff';
+    return brightness > 140 ? '#101b36' : '#ffffff';
 }
 
 function withAlpha(color, alpha) {
@@ -377,7 +381,7 @@ function budgetStatusLabel(status) {
 
 function categoryStyle(type) {
     const category = CATEGORY[type] || CATEGORY.daily;
-    return `--cat-color: var(${category.colorVar}); --cat-soft: var(${category.softVar}); --cat-ink: var(${category.colorVar});`;
+    return `--cat-color: var(${category.colorVar}); --cat-soft: var(${category.softVar}); --cat-ink: var(${category.inkVar});`;
 }
 
 function categoryPill(type) {
@@ -395,6 +399,8 @@ function applyTheme(theme, persist = true) {
     state.theme = theme === 'dark' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', state.theme);
     document.documentElement.classList.toggle('dark', state.theme === 'dark');
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) themeMeta.setAttribute('content', state.theme === 'dark' ? '#0A1020' : '#E9EFF7');
     if (persist) {
         try {
             localStorage.setItem('theme', state.theme);
@@ -619,7 +625,7 @@ function initOverviewCharts() {
         return;
     }
     const Chart = window.Chart;
-    Chart.defaults.font.family = "'Manrope', ui-sans-serif, system-ui, sans-serif";
+    Chart.defaults.font.family = "'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif";
     Chart.defaults.font.weight = '600';
     const ink = cssVar('--ink');
     const surface = cssVar('--surface');
@@ -636,8 +642,8 @@ function initOverviewCharts() {
         cornerRadius: 10,
         boxPadding: 5,
         usePointStyle: true,
-        titleFont: { family: "'Manrope', sans-serif", size: 11, weight: '700' },
-        bodyFont: { family: "'Manrope', sans-serif", size: 12, weight: '600' }
+        titleFont: { family: "'IBM Plex Sans', sans-serif", size: 11, weight: '700' },
+        bodyFont: { family: "'IBM Plex Sans', sans-serif", size: 12, weight: '600' }
     };
 
     const cashflowCanvas = document.getElementById('cashflowChart');
@@ -717,7 +723,7 @@ function initOverviewCharts() {
                                 autoSkip: true,
                                 maxTicksLimit: 12,
                                 maxRotation: 0,
-                                font: { family: "'Manrope', sans-serif", size: 10.5, weight: '700' }
+                                font: { family: "'IBM Plex Sans', sans-serif", size: 10.5, weight: '700' }
                             }
                         },
                         y: {
@@ -728,7 +734,7 @@ function initOverviewCharts() {
                                 color: textMuted,
                                 padding: 10,
                                 maxTicksLimit: 5,
-                                font: { family: "'JetBrains Mono', monospace", size: 9.5, weight: '400' },
+                                font: { family: "'IBM Plex Sans', sans-serif", size: 9.5, weight: '400' },
                                 callback: (value) => compactMoney(value)
                             }
                         }
@@ -794,7 +800,7 @@ function initPerformanceCharts() {
         return;
     }
     const Chart = window.Chart;
-    Chart.defaults.font.family = "'Manrope', ui-sans-serif, system-ui, sans-serif";
+    Chart.defaults.font.family = "'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif";
     Chart.defaults.font.weight = '600';
     const ink = cssVar('--ink');
     const surface = cssVar('--surface');
@@ -811,8 +817,8 @@ function initPerformanceCharts() {
         cornerRadius: 10,
         boxPadding: 5,
         usePointStyle: true,
-        titleFont: { family: "'Manrope', sans-serif", size: 11, weight: '700' },
-        bodyFont: { family: "'Manrope', sans-serif", size: 12, weight: '600' }
+        titleFont: { family: "'IBM Plex Sans', sans-serif", size: 11, weight: '700' },
+        bodyFont: { family: "'IBM Plex Sans', sans-serif", size: 12, weight: '600' }
     };
     const cashflow = state.summary.cashflow || [];
 
@@ -891,7 +897,7 @@ function initPerformanceCharts() {
                                 autoSkip: true,
                                 maxTicksLimit: 12,
                                 maxRotation: 0,
-                                font: { family: "'Manrope', sans-serif", size: 10.5, weight: '700' }
+                                font: { family: "'IBM Plex Sans', sans-serif", size: 10.5, weight: '700' }
                             }
                         },
                         y: {
@@ -902,7 +908,7 @@ function initPerformanceCharts() {
                                 color: textMuted,
                                 padding: 10,
                                 maxTicksLimit: 5,
-                                font: { family: "'JetBrains Mono', monospace", size: 9.5, weight: '400' },
+                                font: { family: "'IBM Plex Sans', sans-serif", size: 9.5, weight: '400' },
                                 callback: (value) => compactMoney(value)
                             }
                         }
@@ -974,7 +980,7 @@ function initPerformanceCharts() {
                                     autoSkip: true,
                                     maxTicksLimit: 8,
                                     maxRotation: 0,
-                                    font: { family: "'Manrope', sans-serif", size: 10.5, weight: '700' }
+                                    font: { family: "'IBM Plex Sans', sans-serif", size: 10.5, weight: '700' }
                                 }
                             },
                             y: {
@@ -986,7 +992,7 @@ function initPerformanceCharts() {
                                     color: textMuted,
                                     padding: 10,
                                     maxTicksLimit: 5,
-                                    font: { family: "'JetBrains Mono', monospace", size: 9.5, weight: '400' },
+                                    font: { family: "'IBM Plex Sans', sans-serif", size: 9.5, weight: '400' },
                                     callback: (value) => `${Math.round(value)}%`
                                 }
                             }
@@ -1057,8 +1063,8 @@ function createDailyBarChart(canvas, days, color, seriesLabel) {
                     cornerRadius: 10,
                     boxPadding: 5,
                     usePointStyle: true,
-                    titleFont: { family: "'Manrope', sans-serif", size: 11, weight: '700' },
-                    bodyFont: { family: "'Manrope', sans-serif", size: 12, weight: '600' },
+                    titleFont: { family: "'IBM Plex Sans', sans-serif", size: 11, weight: '700' },
+                    bodyFont: { family: "'IBM Plex Sans', sans-serif", size: 12, weight: '600' },
                     callbacks: {
                         title: (items) => {
                             if (!items.length) return '';
@@ -1083,7 +1089,7 @@ function createDailyBarChart(canvas, days, color, seriesLabel) {
                         autoSkip: true,
                         maxTicksLimit: 10,
                         maxRotation: 0,
-                        font: { family: "'JetBrains Mono', monospace", size: 9, weight: '400' }
+                        font: { family: "'IBM Plex Sans', sans-serif", size: 9, weight: '400' }
                     }
                 },
                 y: {
@@ -1094,7 +1100,7 @@ function createDailyBarChart(canvas, days, color, seriesLabel) {
                         color: textMuted,
                         padding: 10,
                         maxTicksLimit: 4,
-                        font: { family: "'JetBrains Mono', monospace", size: 9, weight: '400' },
+                        font: { family: "'IBM Plex Sans', sans-serif", size: 9, weight: '400' },
                         callback: (value) => compactMoney(value)
                     }
                 }
@@ -1137,8 +1143,8 @@ function createMixDonutChart(canvas, entries) {
                     cornerRadius: 10,
                     boxPadding: 5,
                     usePointStyle: true,
-                    titleFont: { family: "'Manrope', sans-serif", size: 11, weight: '700' },
-                    bodyFont: { family: "'Manrope', sans-serif", size: 12, weight: '600' },
+                    titleFont: { family: "'IBM Plex Sans', sans-serif", size: 11, weight: '700' },
+                    bodyFont: { family: "'IBM Plex Sans', sans-serif", size: 12, weight: '600' },
                     callbacks: {
                         label: (item) => {
                             const entry = entries[item.dataIndex];
@@ -1366,10 +1372,10 @@ function renderAuth(error = '') {
         <section class="auth-story" aria-label="About IncomeTracker">
             <a class="brand" href="/dashboard-v2" aria-label="IncomeTracker home">
                 ${brandMark()}
-                <span class="brand-text"><span class="brand-name">IncomeTracker</span><span class="brand-sub">Command center</span></span>
+                <span class="brand-text"><span class="brand-name">IncomeTracker</span><span class="brand-sub">Personal ledger</span></span>
             </a>
             <div class="auth-story-main">
-                <p class="eyebrow on-dark">Your private command center</p>
+                <p class="eyebrow on-dark">Your private ledger</p>
                 <h1 class="display auth-headline">Your money,<em>in clear focus.</em></h1>
                 <p class="auth-lede">A calmer way to see what you earn, what you keep, and how close you are to the goals that matter.</p>
                 <ul class="auth-points">
@@ -1396,7 +1402,7 @@ function renderAuth(error = '') {
             <div class="auth-card">
                 <a class="auth-mobile-brand brand" href="/dashboard-v2" aria-label="IncomeTracker home">
                     ${brandMark()}
-                    <span class="brand-text"><span class="brand-name">IncomeTracker</span><span class="brand-sub">Command center</span></span>
+                    <span class="brand-text"><span class="brand-name">IncomeTracker</span><span class="brand-sub">Personal ledger</span></span>
                 </a>
                 <p class="eyebrow">${copy.eyebrow}</p>
                 <h1 class="display auth-title">${copy.title}</h1>
@@ -1448,7 +1454,7 @@ function shellHTML() {
             <div class="sidebar-head">
                 <a class="brand" href="/dashboard-v2" data-nav="overview" aria-label="IncomeTracker overview">
                     ${brandMark()}
-                    <span class="brand-text"><span class="brand-name">IncomeTracker</span><span class="brand-sub">Command center</span></span>
+                    <span class="brand-text"><span class="brand-name">IncomeTracker</span><span class="brand-sub">Personal ledger</span></span>
                 </a>
                 <button class="sidebar-close" type="button" data-action="close-sidebar" aria-label="Close navigation">${ICON('x')}</button>
             </div>
@@ -1661,7 +1667,7 @@ function updatePulse() {
         pulse.innerHTML = `
             <div class="pulse-head"><span class="pulse-label">${esc(shortMonth)} target</span><span class="pulse-pct">${Math.round(percent)}%</span></div>
             <div class="pulse-bar"><i style="width:${clamp(percent, 0, 100).toFixed(1)}%"></i></div>
-            <p class="pulse-title">${money(target.earned)} <span style="color:var(--side-muted)">of ${money(target.amount)}</span></p>
+            <p class="pulse-title">${money(target.earned)} <span class="pulse-title-muted">of ${money(target.amount)}</span></p>
             <div class="pulse-meta"><span>${esc(copy.label)}</span><span>${target.days_remaining} ${target.days_remaining === 1 ? 'day' : 'days'} left</span></div>`;
     } else {
         pulse.innerHTML = `
@@ -4366,7 +4372,7 @@ async function handleJobSubmit(form) {
     if (rawRate === '' || !Number.isFinite(hourlyRate) || hourlyRate < 0) throw new Error('Enter an hourly rate of zero or more.');
     if (rawHours === '' || !Number.isFinite(hoursPerDay) || hoursPerDay < 0) throw new Error('Enter hours per day of zero or more.');
     if (hoursPerDay > 24) throw new Error('Hours per day cannot be more than 24.');
-    const color = String(data.get('color') || '#1a7458');
+    const color = String(data.get('color') || '#2447e8');
     if (!HEX_RE.test(color)) throw new Error('Choose a valid profile colour.');
     const payload = { name, hourly_rate: hourlyRate, hours_per_day: hoursPerDay, color };
     await api(editing ? `/api/jobs/${Number(id)}` : '/api/jobs', {
@@ -5266,7 +5272,7 @@ function renderFatal(message) {
         <div class="fatal-card">
             ${brandMark('brand-mark-lg')}
             <h1 class="display">We hit a snag.</h1>
-            <p>${esc(message || 'We could not open the command center right now.')}</p>
+            <p>${esc(message || 'We could not open your ledger right now.')}</p>
             <div class="empty-actions">
                 <button class="btn btn-primary" type="button" data-action="retry-boot">${ICON('refresh-cw')} Try again</button>
                 <a class="btn btn-secondary" href="/classic">Legacy console</a>

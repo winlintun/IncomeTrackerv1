@@ -1,6 +1,6 @@
-# IncomeTracker — Command Center (`/dashboard-v2`)
+# IncomeTracker — Personal Ledger (`/dashboard-v2`)
 
-A premium, editorial redesign of the IncomeTracker dashboard, built inside the existing Flask
+A Riso Ledger redesign of the IncomeTracker dashboard, built inside the existing Flask
 application. It covers the complete personal-finance loop: overview, performance, income, expenses,
 budgets, jobs, targets and notes.
 
@@ -17,54 +17,57 @@ Mutating requests reuse the existing session cookie and `static/js/csrf.js` wrap
 stays inside the existing Content-Security-Policy: it only loads scripts from `self`,
 `cdn.jsdelivr.net` (Chart.js 4.4.7) and `unpkg.com` (Lucide 0.468.0), and fonts from Google Fonts.
 
-The Command Center is now the default product: `/` redirects to `/dashboard-v2` and `/notes`
+The Personal Ledger is now the default product: `/` redirects to `/dashboard-v2` and `/notes`
 redirects to `/dashboard-v2?view=notes`. Authentication (sign in, register, forgot password and
-reset password) lives inside the Command Center. The separate classic notes page and its assets
+reset password) lives inside the Personal Ledger. The separate classic notes page and its assets
 were removed. The original dashboard remains at `/classic` as a legacy admin fallback, linked from
-the Command Center sidebar as **Admin console** (`/classic?view=admin`) for admins.
+the Personal Ledger sidebar as **Admin console** (`/classic?view=admin`) for admins.
 
 ---
 
 ## 1. Design direction
 
-**Mood:** a private banking ledger reimagined as a modern SaaS workspace — warm paper, evergreen
-ink, antique gold, generous whitespace and an editorial serif for the numbers that matter.
+**Mood:** a **Riso Ledger** — a risograph-printed accounting worksheet. Blueprint grid paper,
+cobalt ink, a marigold highlighter band, jade income and vermilion expense. Slips and panels sit
+flat on the page with crisp ruled borders and hard offset shadows, not floating soft-shadow cards.
 
 ### Typography
 
 | Role | Family | Usage |
 | --- | --- | --- |
-| Display | **Instrument Serif** (400, italic) | Greetings, page titles, KPI values, modal titles, job names, note titles |
-| Interface | **Manrope** (400–800) | Body copy, buttons, forms, tables, navigation |
-| Data / labels | **JetBrains Mono** (400–600) | Eyebrows, uppercase labels, dates, badges, deltas, percentages |
+| Display | **Bricolage Grotesque** (600–800) | Greetings, page titles, KPI values, modal titles, job names, note titles |
+| Interface | **IBM Plex Sans** (400–700) | Body copy, buttons, forms, tables, navigation, labels and metadata |
 
-Large figures use the serif with tabular numerals; labels use small uppercase mono with wide
-tracking. This contrast is what gives the dashboard its editorial, non-templated feel.
+Headings are tracked tight and weighty; `.eyebrow` labels are sentence-case with a small square
+marker rather than wide-tracked uppercase. Emphasis inside titles uses colour and weight, never a
+single italic accent word. Figures use tabular numerals.
 
 ### Color palette
 
 | Token | Light | Dark | Role |
 | --- | --- | --- | --- |
-| `--bg` | `#F3EFE7` | `#0C1210` | Warm paper canvas |
-| `--surface` | `#FFFDF9` | `#141C18` | Cards and modals |
-| `--surface-2` | `#F8F4EC` | `#1A2420` | Inputs, inset panels |
-| `--ink` | `#1B1D1A` | `#F2EFE6` | Primary text |
-| `--muted` | `#6A6961` | `#99A39C` | Secondary text |
-| `--line` | `#E4DDD1` | `#26322C` | Hairline borders |
-| `--accent` | `#1A7458` | `#5BCFAA` | Primary actions, positive values, progress |
-| `--gold` | `#B9893E` | `#D9B06B` | Target accent, pinned notes, highlights |
-| `--rose` | `#B95247` | `#EF8F83` | Overspend, negative values, destructive actions |
-| `--amber` | `#AB7420` | `#E0AE5E` | Budget warning state |
-| Sidebar | `#11231C → #0B1914` | `#08110E → #060D0A` | Always-dark forest rail |
-| Feature panel | `#1A372D → #0E1F1A` | same | Target KPI, budget hero, onboarding |
-| Category · Daily | `#3F7A8C` | `#6FB0C2` | Coffee icon, donut, budgets |
-| Category · Bills | `#7768C2` | `#A498EE` | File icon, donut, budgets |
-| Category · Work | `#C38A2D` | `#DFAE5D` | Laptop icon, donut, budgets |
-| Category · One-time | `#C4675A` | `#E68E82` | Bag icon, donut, budgets |
+| `--bg` | `#E9EFF7` | `#0A1020` | Blueprint grid paper canvas |
+| `--surface` | `#FFFFFF` | `#111A30` | Ledger slips and modals |
+| `--surface-2` | `#F2F6FC` | `#16223E` | Inputs, inset panels |
+| `--ink` | `#101B36` | `#F2F6FF` | Primary text and border ink |
+| `--muted` | `#52617F` | `#9CADD0` | Secondary text |
+| `--line` | `#C7D3E5` | `#263859` | Ruled borders and dividers |
+| `--accent` | `#2447E8` | `#7C97FF` | Cobalt primary actions, links, focus |
+| `--gold` | `#E0A21A` | `#FFD166` | Marigold highlights, active tabs, pinned notes |
+| `--chart-income` | `#0D8C6D` | `#2ED3A6` | Jade income series and positive states |
+| `--chart-expense` | `#E24A32` | `#FF8066` | Vermilion expense series and overspend |
+| `--amber` | `#C98A12` | `#F0B74E` | Budget watch state |
+| Sidebar | `#101B36 → #0B1328` | `#070D1B → #050914` | Always-dark navy ledger spine |
+| Feature panels | `#101B36` / `#2447E8` | `#101B36` / `#2447E8` | Navy onboarding and budget hero; cobalt target hero and feature KPI |
+| Category · Daily | `#0D8C6D` | `#2ED3A6` | Coffee/transport icon, donut, budgets |
+| Category · Bills | `#6B5CE7` | `#A99BFF` | File icon, donut, budgets |
+| Category · Work | `#D99A12` | `#FFD166` | Laptop icon, donut, budgets |
+| Category · One-time | `#E24A32` | `#FF8066` | Bag icon, donut, budgets |
 
-A dark evergreen feature panel appears in both themes (Target Progress KPI, budget hero, first-run
-onboarding) to anchor the eye. Every color pair was chosen for legibility in both modes; the chart
-palette is read from CSS variables so charts re-render correctly when the theme changes.
+Navy and cobalt feature panels anchor the layout in both themes. Every pair was chosen for
+legibility in light and dark modes; category swatches pair bright chart fills with darker
+`--cat-*-ink` inks for text and icons, and the chart palette is read from CSS variables so charts
+re-render correctly when the theme changes.
 
 ### Layout
 
@@ -144,8 +147,8 @@ drives both views' date windows; the choice persists in localStorage and is sent
 
 ### Data visualizations
 
-- **Cashflow trend (6M / 12M / 24M)** — Chart.js mixed bar + line: income bars (evergreen),
-  expense bars (terracotta) and a gold net line, with smooth entry animations, index-mode custom
+- **Cashflow trend (6M / 12M / 24M)** — Chart.js mixed bar + line: income bars (jade),
+  expense bars (vermilion) and a marigold net line, with smooth entry animations, index-mode custom
   tooltips (month title, each series value), compact `NT$` axis ticks, responsive resizing and a
   three-part insight footer (avg. monthly net, strongest month, savings rate). Range buttons refetch
   the summary and redraw the chart; the range is reflected in labels and tick density.
@@ -160,7 +163,7 @@ drives both views' date windows; the choice persists in localStorage and is sent
 - **Income by job** — relative-share bars in each job's own colour, amount, entries, share; each
   row is a button that opens the Income ledger filtered to that job.
 - **KPI sparklines** — inline SVG area/line sparklines, no chart library overhead.
-- **Budget studio** — large overall-usage ring in the dark hero plus four category cards with
+- **Budget studio** — large overall-usage ring in the navy hero plus four category cards with
   80% watch markers; tag intelligence bars for the top eight tags.
 - **Target hero** — large SVG ring, progress bar, earned/remaining/projected/daily-needed stats.
 - **Performance charts** — large period income/expense/net chart plus a net-margin-by-month area
@@ -250,7 +253,7 @@ scoped to `current_user.id`.
                             "percent": 64.58, "status": "ok" } /* …all four categories */ }
   },
   "jobs": [
-    { "id": 1, "name": "Freelance Design", "color": "#1a7458", "hourly_rate": 600.0,
+    { "id": 1, "name": "Freelance Design", "color": "#0a7359", "hourly_rate": 600.0,
       "hours_per_day": 6.0, "estimated_daily": 3600.0, "month_income": 32175.0,
       "month_entries": 9, "share_percent": 63.6 }
   ],
@@ -258,7 +261,7 @@ scoped to `current_user.id`.
     { "kind": "expense", "id": 24, "date": "2026-12-24", "amount": 180.0, "title": "Morning coffee",
       "description": "Morning coffee", "expense_type": "daily", "tags": ["coffee", "food"] },
     { "kind": "income", "id": 83, "date": "2026-12-18", "amount": 3600.0, "title": "Freelance Design",
-      "job_id": 1, "job_name": "Freelance Design", "job_color": "#1a7458" }
+      "job_id": 1, "job_name": "Freelance Design", "job_color": "#0a7359" }
   ],
   "notes": {
     "total": 5,
@@ -312,13 +315,13 @@ Pacing rules:
 - The mobile sidebar is marked `inert`/`aria-hidden` while closed, traps focus while open, makes
   the main content inert, and restores focus to the menu button on close/Escape.
 - `routes/pages.py`: `/` redirects to `/dashboard-v2`, `/classic` serves the legacy console,
-  `/notes` redirects to `/dashboard-v2?view=notes`, and `/dashboard-v2` serves the Command Center.
+  `/notes` redirects to `/dashboard-v2?view=notes`, and `/dashboard-v2` serves the Personal Ledger.
 - `routes/notes.py`: the old `/notes` page route was removed; the notes API is unchanged.
 - `routes/__init__.py`: registered the new `dashboard_bp`.
 - `static/js/app.js`: legacy console links now respect the `/classic` base, Notes links point to
   `/dashboard-v2?view=notes`, and admin navigation stays inside `/classic?view=admin`.
 - Removed `templates/note.html`, `static/css/notes.css`, `static/js/notes.js` (replaced by the
-  Command Center notes workspace).
+  Personal Ledger notes workspace).
 
 ### Why no CORS or Bearer token?
 
@@ -414,11 +417,11 @@ steps:
 22. Make `/dashboard-v2` the default experience: `/` → `/dashboard-v2`, `/notes` →
     `/dashboard-v2?view=notes`, with the legacy console explicitly at `/classic` and the Admin
     console link routed to `/classic?view=admin`.
-23. Move all account access into the Command Center auth screen: sign in, create account with
+23. Move all account access into the Personal Ledger auth screen: sign in, create account with
     inline validation and automatic sign-in, forgot password (reset code request), and reset
     password with code/new-password validation and notices. Remove classic auth links from the v2
     screen.
-24. Fold Notes fully into the Command Center notes workspace, remove the separate notes template
+24. Fold Notes fully into the Personal Ledger notes workspace, remove the separate notes template
     and assets, and delete dead legacy notes links from the console.
 25. Add daily income/expense bar charts plus clickable income-by-job and expenses-by-category
     doughnuts to the Income and Expenses pages, update their loading skeletons, and extend the
@@ -475,8 +478,8 @@ directory, so it can never drop a real database. Set `PYTHON_BIN` if the Python 
 | `templates/dashboard_v2.html` | Shell template |
 | `static/css/dashboard-v2.css` | Full design system and responsive layout |
 | `static/js/dashboard-v2.js` | Application module (auth, shell, views, modals, charts) |
-| `static/js/app.js`, `static/css/app.css`, `templates/index.html` | Legacy console retained at `/classic` for admin fallback; Notes links point to the Command Center |
-| `templates/note.html`, `static/css/notes.css`, `static/js/notes.js` | Removed (folded into the Command Center notes workspace) |
+| `static/js/app.js`, `static/css/app.css`, `templates/index.html` | Legacy console retained at `/classic` for admin fallback; Notes links point to the Personal Ledger |
+| `templates/note.html`, `static/css/notes.css`, `static/js/notes.js` | Removed (folded into the Personal Ledger notes workspace) |
 | `tests/test_app.py` | `TestDashboardV2` coverage (pacing, budgets, rollover, ranges, ordering) + target work-days tests |
 | `tests/e2e/dashboard_v2.e2e.mjs` | Committed Playwright browser regression groups |
 | `tests/e2e/seed_dashboard_v2.py` | Seeds the temporary e2e SQLite database |

@@ -4,10 +4,10 @@ A full-stack web application built with Flask and PostgreSQL to help users track
 
 ## Features
 
-*   **User Authentication & Profile**: Secure registration, login, forgot/reset password, CSRF protection, rate limiting, profile management, and password change using `Flask-Login` and `Flask-Bcrypt`. Login, registration, forgot-password and reset-password now live inside the Command Center.
+*   **User Authentication & Profile**: Secure registration, login, forgot/reset password, CSRF protection, rate limiting, profile management, and password change using `Flask-Login` and `Flask-Bcrypt`. Login, registration, forgot-password and reset-password now live inside the Personal Ledger.
 *   **Password Reset**: Time-limited (30-minute), single-use reset codes with automatic expired-token pruning and one-click reset-code generation in the Admin Panel (no email dependency).
-*   **Command Center (`/dashboard-v2`, default)**: The main product. A premium, light/dark dashboard and full CRUD workspace for income, expenses, budgets, jobs, targets and notes — with a **Performance** executive view (income, net profit, margin, momentum, target hit rate and budget signals), interactive 6M/12M/24M charts with tooltips and legends, daily income/expense charts with clickable category and job mixes, a collapsible grouped sidebar, layout-matched skeleton loading, polished empty/error states, responsive mobile layouts and an aggregated `GET /api/dashboard/summary` endpoint. `/` redirects here and `/notes` redirects to the in-app Notes view. See `docs/dashboard-v2.md` for the design system, API contract and implementation plan.
-*   **Legacy Console (`/classic`)**: The original single-page dashboard remains available as an admin fallback (Admin console link in the Command Center sidebar) while the remaining admin tools are migrated.
+*   **Personal Ledger (`/dashboard-v2`, default)**: The main product. A Riso Ledger–styled, light/dark dashboard and full CRUD workspace for income, expenses, budgets, jobs, targets and notes — with a **Performance** executive view (income, net profit, margin, momentum, target hit rate and budget signals), interactive 6M/12M/24M charts with tooltips and legends, daily income/expense charts with clickable category and job mixes, a collapsible grouped sidebar, layout-matched skeleton loading, polished empty/error states, responsive mobile layouts and an aggregated `GET /api/dashboard/summary` endpoint. `/` redirects here and `/notes` redirects to the in-app Notes view. See `docs/dashboard-v2.md` for the design system, API contract and implementation plan.
+*   **Legacy Console (`/classic`)**: The original single-page dashboard remains available as an admin fallback (Admin console link in the Personal Ledger sidebar) while the remaining admin tools are migrated.
 *   **Income & Job Management**: Manage job profiles (hourly rate, daily hours, color) with calendar-based income tracking, work-pace estimation, and quick logging.
 *   **Monthly Targets**: Set, track, and delete monthly income targets with visual progress tracking.
 *   **Expenses & Monthly Budgets**: Categorized and tagged expense tracking with per-category monthly spending limits and budget alerts.
@@ -103,7 +103,7 @@ Works the same on Linux, macOS, and Windows. The app connects to **your own Post
 ```bash
 python -m pytest tests/
 ```
-The test suite always uses an in-memory SQLite database (`sqlite://`) and refuses to run against any other connected database, so it is safe to run locally and in CI. A browser regression suite covers the Command Center UI:
+The test suite always uses an in-memory SQLite database (`sqlite://`) and refuses to run against any other connected database, so it is safe to run locally and in CI. A browser regression suite covers the Personal Ledger UI:
 
 ```bash
 npm install
@@ -151,9 +151,9 @@ This means your hosting provider (like Koyeb) requires you to use their specific
 *   `db_init.py`: Startup table initialization and idempotent schema migrations.
 *   `extensions.py`, `security.py`, `validators.py`: Shared extensions, CSRF/rate-limiting helpers, and input/pagination validators.
 *   `templates/`: HTML templates (`dashboard_v2.html` default command-center shell and `index.html` legacy console shell served at `/classic`).
-*   `static/`: Frontend CSS (`css/dashboard-v2.css`, `css/app.css` for the legacy console) and JavaScript (`js/dashboard-v2.js`, `js/app.js`, `js/csrf.js`). The old `note.html`, `notes.css` and `notes.js` were removed after folding Notes into the Command Center.
+*   `static/`: Frontend CSS (`css/dashboard-v2.css`, `css/app.css` for the legacy console) and JavaScript (`js/dashboard-v2.js`, `js/app.js`, `js/csrf.js`). The old `note.html`, `notes.css` and `notes.js` were removed after folding Notes into the Personal Ledger.
 *   `tests/e2e/`: Committed Playwright browser regression suite and its temporary-database seed helper.
-*   `routes/dashboard.py`: Aggregated `GET /api/dashboard/summary` analytics endpoint for the command center.
+*   `routes/dashboard.py`: Aggregated `GET /api/dashboard/summary` analytics endpoint for the personal ledger.
 *   `docs/dashboard-v2.md`: Design system, API contract and implementation plan for `/dashboard-v2`.
 *   `tests/test_app.py`: Automated `pytest` suite running against in-memory SQLite.
 *   `requirements.txt`: Python dependencies.
