@@ -22,6 +22,8 @@ venv/
 .venv/
 env/
 server/
+*.egg-info/
+.eggs/
 
 # Environment and secrets
 .env*
@@ -38,16 +40,28 @@ backups/
 railway_backup/
 railway_backup.py
 railway_backup1.py
+*.dump
+*.sql
 
 # Local tooling and editor state
 .qoder/
+.opencode/
+.gemini/
+.claude/
+.agents/
 opencode.json
+opencode-working.text
 .vscode/
 .idea/
 *.swp
+*.swo
+*.bak
+*.orig
+*~
 .DS_Store
 Thumbs.db
 
 # Scratch files and logs
 *.log
+*.pid
 read_and_fix.md
